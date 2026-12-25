@@ -1,6 +1,6 @@
 import {
   ArrowLeft, Check, FilePlus2, FolderOpen, Info, KeyRound, LoaderCircle, LockKeyhole, LockKeyholeOpen, ShieldAlert,
-  ShieldCheck, TriangleAlert,
+  ShieldCheck,
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
@@ -10,13 +10,15 @@ import { Dial } from "@/components/dial"
 import { LangSwitch } from "@/components/lang-switch"
 import { Logo } from "@/components/logo"
 import { PasswordInput, StrengthMeter } from "@/components/password-input"
+import { ErrorText, ProofForm } from "@/components/proof-form"
 import { SealingPortal, type SealingState } from "@/components/sealing"
 import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { useAction, type Action } from "@/hooks/use-action"
 import { CHECKS, lastResults } from "@/lib/checks"
 import { WrongPasswordError } from "@/lib/crypto"
-import { canUseDisk, isAbort } from "@/lib/file"
+import { canUseDisk } from "@/lib/file"
 import { getLang, t } from "@/lib/i18n"
 import { MASTER_MIN_LENGTH, masterProblem, strength } from "@/lib/password"
 import type { SessionState, VaultSession } from "@/lib/session"
@@ -29,7 +31,8 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
   const [password, setPassword] = useState("")
   const [shake, setShake] = useState(0)
   const action = useAction(() => setShake((n) => n + 1))
-  const view = state.status === "locked" ? "unlock" : creating ? "create" : "start"
+  const [digits, setDigits] = useState(0)
+  const view = state.asking ? "second" : state.status === "locked" ? "unlock" : creating ? "create" : "start"
   const passed = CHECKS.filter((c) => lastResults()[c.id]).length
 
   const type = (value: string) => {
@@ -42,21 +45,21 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
   }
   const shared = { session, action, password, setPassword: type }
   // While you choose a password the rings show its strength; otherwise they turn as you type.
-  const progress = view === "create" && password ? strength(password).score + 1 : 0
+  const progress = view === "create" && password ? strength(password).score + 1 : view === "second" ? Math.min(digits, 4) : 0
 
   return (
     <main className="relative isolate flex min-h-dvh flex-col overflow-hidden">
       <div className="absolute inset-0 -z-10" aria-hidden="true">
-        <Aurora colorStops={AURORA} amplitude={1.2} blend={0.7} speed={0.45} />
-        <div className="absolute inset-0 bg-linear-to-b from-transparent via-[#0f0c1280] via-50% to-background" />
-        <div className="absolute -bottom-1/3 -left-1/4 size-[70vw] rounded-full bg-[#5b4bb3] opacity-20 blur-[120px]" />
+        <Aurora colorStops={AURORA} amplitude={1.35} blend={0.75} speed={0.45} dpr={0.5} />
+        <div className="absolute inset-0 bg-linear-to-b from-transparent via-[#0f0c1266] via-55% to-background" />
+        <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_0%_100%,#5b4bb34d,transparent),radial-gradient(45%_60%_at_100%_100%,#e0648f33,transparent)]" />
         <div className="grain absolute inset-0" />
       </div>
 
       <header className="relative z-10 flex items-center gap-3 px-5 py-5 sm:px-10 sm:py-7">
         <Logo />
         <span className="flex-1 font-display text-base font-medium">Latch</span>
-        <span className="flex items-center gap-2 rounded-full border bg-background/40 px-3 py-1.5 text-xs backdrop-blur-md" title={t("checksPassed", { n: passed, total: CHECKS.length })}>
+        <span className="flex items-center gap-2 rounded-full border bg-background/50 px-3 py-1.5 text-xs" title={t("checksPassed", { n: passed, total: CHECKS.length })}>
           {passed === CHECKS.length ? <ShieldCheck className="size-4 text-good" /> : <ShieldAlert className="size-4 text-warn" />}
           <span className="hidden sm:inline">{t("checksPassed", { n: passed, total: CHECKS.length })}</span>
           <span className="sm:hidden">
@@ -66,14 +69,14 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
         <LangSwitch />
       </header>
 
-      <div className="mx-auto grid w-full max-w-7xl flex-1 content-center items-center gap-6 px-5 pb-10 sm:px-10 lg:grid-cols-[1.2fr_1fr] lg:gap-12">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 content-center items-center gap-6 px-5 pb-10 sm:px-10 lg:grid-cols-[1fr_27rem] lg:gap-12">
         <motion.div
           key={shake}
           animate={shake ? { x: [0, -16, 13, -9, 5, 0] } : {}}
           transition={{ duration: 0.45 }}
-          className="mx-auto w-44 sm:w-60 lg:mx-0 lg:w-[min(50vw,82dvh,44rem)] lg:justify-self-center"
+          className="mx-auto w-44 sm:w-60 lg:mx-0 lg:-my-40 lg:-ml-[14vw] lg:w-[min(64vw,118dvh,66rem)]"
         >
-          <Dial tilt progress={progress} spin={password.length} busy={action.busy}>
+          <Dial tilt progress={progress} spin={password.length + digits} busy={action.busy}>
             {progress === 5 ? (
               <LockKeyholeOpen className="size-[12%] text-primary" />
             ) : (
@@ -89,11 +92,27 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -14, scale: 0.98 }}
             transition={{ duration: 0.22 }}
-            className="relative mx-auto w-full max-w-[27rem] rounded-[2rem] border bg-[#17121dd9] p-6 shadow-[inset_0_1px_0_#ffffff1f,0_50px_100px_-30px_#000] backdrop-blur-2xl sm:p-9"
+            className="relative mx-auto w-full max-w-[27rem] rounded-[2rem] border bg-linear-160 from-[#2c1d33f5] via-[#19131ff7] to-[#15111bf7] p-6 shadow-[inset_0_1px_0_#ffffff2e,0_50px_100px_-30px_#000] sm:p-9"
           >
             {view === "start" && <Start {...shared} onCreate={() => go(true)} />}
             {view === "create" && <Create {...shared} onBack={() => go(false)} />}
             {view === "unlock" && <Unlock {...shared} state={state} onCreate={() => go(true)} />}
+            {view === "second" && state.asking && (
+              <>
+                <button type="button" onClick={session.cancelSecond} className="mb-4 flex items-center gap-1.5 rounded text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                  <ArrowLeft className="size-4" /> {t("back")}
+                </button>
+                <Title>{t("secondTitle")}</Title>
+                <p className="mt-3 mb-7 leading-relaxed text-foreground/75">{t(state.asking === "app" ? "secondApp" : "secondPasskey")}</p>
+                <ProofForm
+                  method={state.asking}
+                  action={action}
+                  submitLabel={t("confirm")}
+                  onTyping={setDigits}
+                  onProve={(proof) => session.prove(proof).then(resetMisses, countMiss)}
+                />
+              </>
+            )}
             <BorderBeam size={170} duration={10} colorFrom="#ff9468" colorTo="#b18cf5" />
           </motion.section>
         </AnimatePresence>
@@ -102,28 +121,6 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
   )
 }
 
-/** Shared wrapper for actions: busy state and error text. Cancelling a system dialog is not an error. */
-function useAction(onFail: () => void) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const fail = (message: string) => {
-    setError(message)
-    onFail()
-  }
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return
-    setBusy(true)
-    setError("")
-    try {
-      await fn()
-    } catch (e) {
-      if (!isAbort(e)) fail(e instanceof Error && e.message ? e.message : t("errGeneric"))
-    }
-    setBusy(false)
-  }
-  return { busy, error, setError, fail, run }
-}
-type Action = ReturnType<typeof useAction>
 interface ViewProps {
   session: VaultSession
   action: Action
@@ -134,16 +131,6 @@ interface ViewProps {
 const Title = ({ children }: { children: ReactNode }) => (
   <h1 className="font-display text-[1.7rem] leading-[1.18] font-medium tracking-tight text-balance sm:text-[2rem]">{children}</h1>
 )
-
-function ErrorText({ children }: { children: string }) {
-  if (!children) return null
-  return (
-    <p role="alert" className="flex animate-in gap-2 rounded-xl bg-destructive/15 px-3.5 py-2.5 text-sm text-[#ffb3bd] fade-in slide-in-from-top-1">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-      {children}
-    </p>
-  )
-}
 
 /** Main call to action, with light sliding across on hover. */
 const Primary = ({ className, children, ...props }: React.ComponentProps<typeof Button>) => (
@@ -311,6 +298,11 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
 /** Wrong guesses in a row, kept while the tab is open. From the third one each guess costs a growing wait. */
 let misses = 0
 let blockedUntil = 0
+const resetMisses = () => void (misses = 0)
+function countMiss(error: unknown): never {
+  if (error instanceof WrongPasswordError && ++misses >= 3) blockedUntil = Date.now() + Math.min(60, 5 * 2 ** (misses - 3)) * 1000
+  throw error
+}
 
 function Unlock({ session, state, action, password, setPassword, onCreate }: ViewProps & { state: SessionState; onCreate: () => void }) {
   const [now, setNow] = useState(Date.now)
@@ -326,14 +318,11 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
     if (!password || Date.now() < blockedUntil) return
     void action.run(async () => {
       try {
-        await session.unlock(password)
-        misses = 0
-      } catch (error) {
-        if (error instanceof WrongPasswordError && ++misses >= 3) {
-          blockedUntil = Date.now() + Math.min(60, 5 * 2 ** (misses - 3)) * 1000
-          setNow(Date.now())
-        }
-        throw error
+        await session.unlock(password).catch(countMiss)
+        setPassword("")
+        if (!session.getState().asking) resetMisses()
+      } finally {
+        setNow(Date.now())
       }
     })
   }

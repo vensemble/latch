@@ -91,7 +91,7 @@ export function Dial({ progress, spin = 0, busy = false, tilt = false, className
                 }
               >
                 <circle {...ring} stroke={`url(#${id}m)`} />
-                <circle {...ring} stroke={`url(#${id})`} className="transition-opacity duration-700" opacity={aligned ? 0.96 - i * 0.1 : 0.08} />
+                <circle {...ring} stroke={`url(#${id})`} className="transition-opacity duration-700" opacity={aligned ? 0.96 - i * 0.1 : 0.2} />
                 <circle {...ring} r={r + 8.5} strokeWidth="0.8" strokeDasharray="none" stroke="#ffffff2e" />
               </motion.g>
             )

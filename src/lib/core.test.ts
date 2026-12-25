@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import en from "@/locales/en"
 import uk from "@/locales/uk"
+import { fromBase32, toBase32 } from "./base32"
 import { detectBrand, formatExpiry, formatNumber, isExpired, validNumber } from "./card"
-import { BadFileError, deriveKey, encryptVault, newKdf, openVault, parseFile, WrongPasswordError } from "./crypto"
+import { BadFileError, decryptWithKey, deriveKey, encryptVault, masterKeys, newKdf, newRecoveryCode, parseFile, passwordKey, WrongPasswordError, type Bytes } from "./crypto"
 import { importCsv, parseCsv } from "./csv"
 import { audit, defaultGenerator, generatePassword, masterProblem, strength } from "./password"
 import { VaultSession } from "./session"
 import * as disk from "./file"
 import { setLang, t } from "./i18n"
 import { derive } from "./kdf"
+import { newTotpSecret, totp, verifyTotp } from "./totp"
 import { emptyVault, matches, newItem, parseVault, safeUrl, type LoginItem } from "./vault"
 
 // The real cost (256 MiB) would make every test wait. The browser scenarios run with the real one.
@@ -16,6 +18,15 @@ vi.mock("./kdf-cost", () => ({
   KDF_COST: { memoryKiB: 20480, iterations: 1, parallelism: 1 },
 }))
 setLang("en")
+
+const openVault = async (bytes: Bytes, password: string) => {
+  const file = parseFile(bytes)
+  return { value: await decryptWithKey(file, (await masterKeys(file, password)).direct) }
+}
+const newKey = async () => {
+  const kdf = newKdf()
+  return passwordKey(await deriveKey(PW, kdf), kdf)
+}
 
 const PW = "lunar-Cactus-42-river"
 
@@ -30,7 +41,7 @@ async function encryptV1(value: unknown, password: string) {
   const salt = b64(kdf.salt)
   const enc = new TextEncoder()
   const additionalData = enc.encode(JSON.stringify(["latch-vault", 1, "argon2id", 19456, 1, 1, salt]))
-  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, enc.encode(JSON.stringify(value)))
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key.direct, enc.encode(JSON.stringify(value)))
   return enc.encode(JSON.stringify({
     format: "latch-vault", version: 1,
     kdf: { name: "argon2id", memoryKiB: 19456, iterations: 1, parallelism: 1, salt },
@@ -40,18 +51,16 @@ async function encryptV1(value: unknown, password: string) {
 
 describe("crypto", () => {
   it("round-trips and leaves nothing readable in the file", async () => {
-    const kdf = newKdf()
-    const key = await deriveKey(PW, kdf)
-    const bytes = await encryptVault({ secret: "hunter2" }, key, kdf)
+    const key = await newKey()
+    const bytes = await encryptVault({ secret: "hunter2" }, key)
     expect(latin1(bytes)).not.toMatch(/hunter2|secret|argon2|format/i)
     expect((await openVault(bytes, PW)).value).toEqual({ secret: "hunter2" })
     await expect(openVault(bytes, PW + "x")).rejects.toThrow(WrongPasswordError)
   })
 
   it("detects a change to any part of the file", async () => {
-    const kdf = newKdf()
-    const key = await deriveKey(PW, kdf)
-    const bytes = await encryptVault({ a: 1 }, key, kdf)
+    const key = await newKey()
+    const bytes = await encryptVault({ a: 1 }, key)
     // magic, version, memory, iterations, parallelism, salt, iv, ciphertext, tag
     for (const at of [0, 5, 9, 10, 11, 20, 30, 100, bytes.length - 1]) {
       const copy = bytes.slice()
@@ -74,18 +83,41 @@ describe("crypto", () => {
   })
 
   it("hides the amount of data and never repeats an IV", async () => {
-    const kdf = newKdf()
-    const key = await deriveKey(PW, kdf)
-    const a = await encryptVault("x", key, kdf)
-    const b = await encryptVault("x".repeat(3000), key, kdf)
+    const key = await newKey()
+    const a = await encryptVault("x", key)
+    const b = await encryptVault("x".repeat(3000), key)
     expect(a.length).toBe(b.length)
-    expect(parseFile(a).iv).not.toEqual(parseFile(await encryptVault("x", key, kdf)).iv)
+    expect(parseFile(a).iv).not.toEqual(parseFile(await encryptVault("x", key)).iv)
   })
 
   it("gives the page a key it cannot read", async () => {
-    const key = await deriveKey(PW, newKdf())
-    expect(key.extractable).toBe(false)
-    await expect(crypto.subtle.exportKey("raw", key)).rejects.toThrow()
+    for (const key of Object.values(await deriveKey(PW, newKdf()))) {
+      expect(key.extractable).toBe(false)
+      await expect(crypto.subtle.exportKey("raw", key)).rejects.toThrow()
+    }
+  })
+})
+
+describe("authenticator codes", () => {
+  it("matches the RFC 6238 test vectors", async () => {
+    const secret = toBase32(new TextEncoder().encode("12345678901234567890"))
+    expect(secret).toBe("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ")
+    for (const [time, code] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [20000000000, "353130"]] as const)
+      expect(await totp(secret, time * 1000)).toBe(code)
+  })
+  it("allows one step of clock drift and nothing else", async () => {
+    const secret = newTotpSecret()
+    const now = 1_700_000_000_000
+    for (const [drift, ok] of [[0, true], [-30, true], [30, true], [-90, false], [90, false]] as const)
+      expect(await verifyTotp(secret, await totp(secret, now + drift * 1000), now), String(drift)).toBe(ok)
+    for (const junk of ["", "12345", "abcdef", "1234567"]) expect(await verifyTotp(secret, junk, now)).toBe(false)
+  })
+  it("round-trips base32 and forgives how people type it", () => {
+    for (const n of [1, 5, 20, 32]) {
+      const bytes = crypto.getRandomValues(new Uint8Array(n))
+      expect(fromBase32(toBase32(bytes))).toEqual(bytes)
+    }
+    expect(fromBase32("mfrg-g2 1o")).toEqual(fromBase32("MFRGG2IO"))
   })
 })
 
@@ -308,6 +340,115 @@ describe("session", () => {
     await s.lock()
     await s.unlock(PW)
     expect(titles(s)).toEqual(["old"])
+  })
+
+  describe("two-step sign-in", () => {
+    const device = crypto.getRandomValues(new Uint8Array(32))
+    async function withPasskey() {
+      const { s, Fresh } = await opened()
+      const pk = await import("./passkey")
+      const use = vi.spyOn(pk, "usePasskeySecret").mockImplementation(async () => device.slice())
+      const code = newRecoveryCode()
+      add(s, "secret")
+      await s.turnOnPasskey({ id: new Uint8Array([1, 2, 3]), salt: new Uint8Array(32), secret: device.slice() }, code)
+      await s.lock()
+      return { s, Fresh, use, code }
+    }
+
+    it("app: asks for a code and keeps the data out of reach until it matches", async () => {
+      const { s } = await opened()
+      const secret = newTotpSecret()
+      const recovery = newRecoveryCode()
+      await s.turnOnApp(secret, recovery)
+      await s.lock()
+      await s.unlock(PW)
+      expect(s.getState()).toMatchObject({ status: "locked", asking: "app", data: null })
+      await expect(s.prove({ by: "passkey" })).rejects.toThrow()
+      await expect(s.prove({ by: "app", code: "000" })).rejects.toThrow("didn't match")
+      await s.prove({ by: "app", code: await totp(secret) })
+      expect(s.getState()).toMatchObject({ status: "unlocked", asking: null, method: "app" })
+      await s.lock()
+      await s.unlock(PW)
+      await s.prove({ by: "recovery", code: recovery.toLowerCase().replaceAll("-", " ") })
+      expect(s.getState().status).toBe("unlocked")
+    })
+
+    it("app: five wrong codes mean starting over", async () => {
+      const { s } = await opened()
+      await s.turnOnApp(newTotpSecret(), newRecoveryCode())
+      await s.lock()
+      await s.unlock(PW)
+      for (let i = 0; i < 5; i++) await expect(s.prove({ by: "app", code: "x" })).rejects.toThrow()
+      expect(s.getState()).toMatchObject({ status: "locked", asking: null })
+      await expect(s.prove({ by: "app", code: "x" })).rejects.toThrow("master password again")
+    })
+
+    it("app: needs a valid code to turn off", async () => {
+      const { s } = await opened()
+      const secret = newTotpSecret()
+      await s.turnOnApp(secret, newRecoveryCode())
+      await expect(s.turnOffSecond({ by: "app", code: "1" })).rejects.toThrow()
+      expect(s.getState().method).toBe("app")
+      await s.turnOffSecond({ by: "app", code: await totp(secret) })
+      await s.lock()
+      await s.unlock(PW)
+      expect(s.getState().status).toBe("unlocked")
+    })
+
+    it("passkey: the password alone can't decrypt the file", async () => {
+      const { s, use, code } = await withPasskey()
+      expect(latin1(content)).toMatch(/^LATCH\x03/)
+      await expect(openVault(content, PW)).rejects.toThrow(WrongPasswordError)
+
+      await s.unlock(PW)
+      expect(s.getState()).toMatchObject({ asking: "passkey", data: null })
+      use.mockResolvedValueOnce(new Uint8Array(32))
+      await expect(s.prove({ by: "passkey" })).rejects.toThrow("Wrong")
+      expect(s.getState().asking).toBeNull()
+
+      await s.unlock("not-the-password")
+      await expect(s.prove({ by: "passkey" })).rejects.toThrow("Wrong")
+      await s.unlock("not-the-password")
+      await expect(s.prove({ by: "recovery", code })).rejects.toThrow("Wrong")
+
+      await s.unlock(PW)
+      await s.prove({ by: "passkey" })
+      expect(titles(s)).toEqual(["secret"])
+      await s.lock()
+      await s.unlock(PW)
+      await s.prove({ by: "recovery", code })
+      expect(titles(s)).toEqual(["secret"])
+    })
+
+    it("passkey: edits keep the protection, and turning it off returns to the password", async () => {
+      const { s } = await withPasskey()
+      await s.unlock(PW)
+      await s.prove({ by: "passkey" })
+      add(s, "more")
+      await s.save()
+      expect(content[5]).toBe(3)
+      await s.turnOffSecond({ by: "passkey" })
+      await s.save()
+      expect(content[5]).toBe(2)
+      await s.lock()
+      await s.unlock(PW)
+      expect(titles(s)).toEqual(["secret", "more"])
+    })
+
+    it("passkey: detects a change to any part of the header", async () => {
+      const { s } = await withPasskey()
+      const good = content
+      // passkey salt, both slots, id length, id, iv
+      for (const at of [30, 70, 130, 181, 183, 190]) {
+        content = good.slice()
+        content[at] ^= 1
+        await expect(s.unlock(PW).then(() => s.prove({ by: "passkey" })), `byte ${at}`).rejects.toThrow()
+      }
+    })
+
+    it("refuses damaged two-step data instead of treating it as off", () => {
+      for (const appCodes of [{}, "x", { secret: "AAAA", recovery: "" }]) expect(() => parseVault({ ...emptyVault(), appCodes })).toThrow(BadFileError)
+    })
   })
 
   it("has no way to change the master password", () => {

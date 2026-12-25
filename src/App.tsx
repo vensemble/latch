@@ -1,12 +1,15 @@
 import { AnimatePresence, MotionConfig } from "motion/react"
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { Toaster } from "sonner"
 import { LockScreen } from "@/components/lock-screen"
 import { SecurityCheck } from "@/components/security-check"
-import { VaultScreen } from "@/components/vault-screen"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useLang } from "@/lib/i18n"
 import { VaultSession } from "@/lib/session"
+
+// Most of the app is only needed after unlocking. It loads while the entry checks run.
+const loadVault = () => import("@/components/vault-screen")
+const VaultScreen = lazy(loadVault)
 
 export default function App() {
   useLang() // Re-render everything when the language changes.
@@ -15,7 +18,10 @@ export default function App() {
   const state = useSyncExternalStore(session.subscribe, session.getState)
   const finishCheck = useCallback(() => setChecked(true), [])
 
-  useEffect(() => void session.init(), [session])
+  useEffect(() => {
+    void session.init()
+    void loadVault()
+  }, [session])
 
   useEffect(() => {
     if (!state.dirty) return
@@ -31,7 +37,9 @@ export default function App() {
           {!checked || state.status === "loading" ? (
             <SecurityCheck key="check" onDone={finishCheck} />
           ) : state.status === "unlocked" && state.data ? (
-            <VaultScreen key="vault" session={session} state={state} data={state.data} />
+            <Suspense key="vault" fallback={<div className="dusk h-dvh" />}>
+              <VaultScreen session={session} state={state} data={state.data} />
+            </Suspense>
           ) : (
             <LockScreen key="lock" session={session} state={state} />
           )}

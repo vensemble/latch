@@ -1,8 +1,9 @@
 import { Check, ChevronRight, Copy, CreditCard, KeyRound, Plus, RefreshCw, ShieldCheck, StickyNote, X, type LucideIcon } from "lucide-react"
 import { motion } from "motion/react"
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { CardArt } from "@/components/card-art"
 import { Dial } from "@/components/dial"
+import { Hero, HeroTitle } from "@/components/hero"
 import { ItemIcon } from "@/components/item-icon"
 import SpotlightCard from "@/components/SpotlightCard"
 import { TagDot } from "@/components/tags"
@@ -41,45 +42,44 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
 }) {
   const { items, tags } = data
   const autoClear = data.settings.clearClipboard
-  const report = audit(items)
+  const report = useMemo(() => audit(items), [items])
   const problems = new Set([...report.weak, ...report.reused]).size
-  const recent = [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
+  const recent = useMemo(() => [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5), [items])
   const cards = items.filter((i): i is CardItem => i.type === "card").sort((a, b) => Number(b.favorite) - Number(a.favorite)).slice(0, 3)
 
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-6 gap-3 p-3 sm:gap-4 sm:p-5">
       <Rise i={0} className="col-span-6 xl:col-span-4">
-        <section className="panel relative flex h-full flex-col items-center gap-6 overflow-hidden rounded-3xl p-6 sm:flex-row sm:gap-8 sm:p-8">
-          <div aria-hidden="true" className="absolute -top-1/2 -left-1/4 h-[150%] w-2/3 rounded-full bg-primary/15 blur-3xl" />
+        <Hero className="flex h-full flex-col items-center gap-6 sm:flex-row sm:gap-8">
           <Dial tilt progress={report.total ? Math.round(report.score / 20) : 0} className="w-44 shrink-0 sm:w-52">
             <span className="font-display text-2xl font-medium">
               {report.total ? <NumberTicker value={report.score} className="text-foreground dark:text-foreground" /> : <KeyRound className="size-7 text-muted-foreground" />}
             </span>
           </Dial>
           <div className="relative flex-1 text-center sm:text-left">
-            <h1 className="font-display text-2xl leading-tight font-medium tracking-tight text-balance sm:text-[1.7rem]">
+            <HeroTitle>
               {t(!report.total ? "readyTitle" : problems ? "weakTitle" : "goodTitle")}
-            </h1>
-            <p className="mt-3 leading-relaxed text-pretty text-foreground/70">
+            </HeroTitle>
+            <p className="mt-3 leading-relaxed text-pretty text-foreground/85">
               {!report.total ? t("readyText") : problems ? t("problemsText", { n: report.score, count: problems }) : t("goodText")}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
-              <Button className="rounded-xl" onClick={() => onAdd("login")}>
+              <Button className="rounded-xl bg-white text-[#2a1330] hover:bg-white/90" onClick={() => onAdd("login")}>
                 <Plus /> {t("addLogin")}
               </Button>
               {problems > 0 && (
-                <Button variant="secondary" className="rounded-xl" onClick={() => onView("health")}>
+                <Button variant="secondary" className="rounded-xl bg-white/15 hover:bg-white/25" onClick={() => onView("health")}>
                   {t("seeProblems")}
                 </Button>
               )}
               {!items.length && (
-                <Button variant="secondary" className="rounded-xl" onClick={() => onView("settings")}>
+                <Button variant="secondary" className="rounded-xl bg-white/15 hover:bg-white/25" onClick={() => onView("settings")}>
                   {t("importBrowser")}
                 </Button>
               )}
             </div>
           </div>
-        </section>
+        </Hero>
       </Rise>
 
       <Rise i={1} className="col-span-6 xl:col-span-2">
@@ -117,8 +117,8 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
 
       {TILES.map(({ type, label, add, icon: Icon, color }, i) => (
         <Rise key={type} i={i + 2} className="col-span-2">
-          <SpotlightCard className="h-full !rounded-3xl !p-0" spotlightColor={color} intensity={0.25} style={{ "--spotlight-card-surface": `${color}14` } as React.CSSProperties}>
-            <button onClick={() => onView(type)} className="w-full rounded-3xl p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+          <SpotlightCard className="h-full !rounded-3xl !p-0" spotlightColor={color} intensity={0.25} style={{ "--spotlight-card-surface": `${color}1a` } as React.CSSProperties}>
+            <button onClick={() => onView(type)} style={{ background: `linear-gradient(150deg, ${color}40, transparent)` }} className="w-full rounded-3xl p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
               <span className="grid size-10 place-items-center rounded-xl" style={{ background: `${color}2e`, color }}>
                 <Icon className="size-5" />
               </span>

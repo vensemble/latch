@@ -42,11 +42,17 @@ export interface Settings {
   clearClipboard: boolean
   lockOnHide: boolean
 }
+/** Codes from an authenticator app. `recovery` is a SHA-256 of the recovery code. */
+export interface AppCodes {
+  secret: string
+  recovery: string
+}
 export interface VaultData {
   version: 1
   items: Item[]
   tags: Tag[]
   settings: Settings
+  appCodes: AppCodes | null
 }
 
 export const emptyVault = (): VaultData => ({
@@ -54,6 +60,7 @@ export const emptyVault = (): VaultData => ({
   items: [],
   tags: [],
   settings: { autoLockMinutes: 5, clearClipboard: true, lockOnHide: false },
+  appCodes: null,
 })
 
 export function newItem(type: ItemType, tags: string[] = []): Item {
@@ -128,6 +135,10 @@ export function parseVault(value: unknown): VaultData {
     throw bad()
   })
 
+  // Never treat damaged two-step data as "off".
+  const codes = value.appCodes ?? null
+  if (codes !== null && !(isObject(codes) && /^[A-Z2-7]{32}$/.test(text(codes.secret)) && /^[A-Z2-7]{52}$/.test(text(codes.recovery)))) throw bad()
+
   const s = isObject(value.settings) ? value.settings : {}
   const defaults = emptyVault().settings
   const minutes = s.autoLockMinutes
@@ -140,6 +151,7 @@ export function parseVault(value: unknown): VaultData {
       clearClipboard: s.clearClipboard !== false,
       lockOnHide: s.lockOnHide === true,
     },
+    appCodes: codes && { secret: text((codes as Raw).secret), recovery: text((codes as Raw).recovery) },
   }
 }
 

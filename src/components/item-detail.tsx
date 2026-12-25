@@ -75,15 +75,15 @@ export function ItemDetail({ item, tags, autoClear, onBack, onEdit, onFavorite, 
     <div className="relative">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-64 opacity-45"
-        style={{ background: `radial-gradient(70% 100% at 30% 0%, oklch(0.5 0.13 ${itemHue(item)}), transparent)` }}
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 opacity-75"
+        style={{ background: `radial-gradient(75% 100% at 15% 0%, oklch(0.55 0.15 ${itemHue(item)}), transparent), radial-gradient(60% 80% at 95% 0%, oklch(0.42 0.13 ${itemHue(item) + 50}), transparent)` }}
       />
       <div className="relative mx-auto max-w-2xl animate-in space-y-5 p-5 duration-300 fade-in slide-in-from-bottom-2 sm:p-8">
         <Button variant="ghost" size="sm" className="-ml-2 md:hidden" onClick={onBack}>
           <ArrowLeft /> {t("backToList")}
         </Button>
         <div className="flex flex-wrap items-center gap-4">
-          <ItemIcon item={item} className="size-16 text-2xl" />
+          <ItemIcon item={item} className="size-18 text-3xl shadow-xl shadow-black/40" />
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-display text-xl font-medium tracking-tight sm:text-2xl">{item.title}</h2>
             <p className="mt-0.5 truncate text-sm text-foreground/70">{brand ? `${BRAND_NAMES[brand]} ${subtitle(item)}` : item.type === "note" ? t("note") : subtitle(item)}</p>

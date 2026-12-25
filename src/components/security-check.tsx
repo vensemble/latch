@@ -18,8 +18,8 @@ export function SecurityCheck({ onDone }: { onDone: () => void }) {
 
   const run = useCallback(async () => {
     setResults({})
-    const all = await runChecks(430, setResults)
-    if (Object.values(all).every(Boolean)) setTimeout(onDone, 1300)
+    const all = await runChecks(200, setResults)
+    if (Object.values(all).every(Boolean)) setTimeout(onDone, 600)
   }, [onDone])
 
   useEffect(() => {

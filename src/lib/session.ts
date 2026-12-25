@@ -1,11 +1,21 @@
-import { decryptWithKey, deriveKey, encryptVault, newKdf, openVault, parseFile, sameBytes, type Bytes } from "./crypto"
+import { cleanBase32, fromBase32, toBase32 } from "./base32"
+import {
+  decryptWithKey, deriveKey, encryptVault, isOutdated, masterKeys, newKdf, parseFile, passkeyKey, passkeyOf, passwordKey,
+  sameBytes, unwrapKey, WrongPasswordError, type Bytes, type VaultFile, type VaultKey,
+} from "./crypto"
 import * as disk from "./file"
 import { t } from "./i18n"
-import type { Kdf } from "./kdf"
+import type { Kdf, MasterKeys } from "./kdf"
+import { usePasskeySecret, type PasskeyRef } from "./passkey"
+import { verifyTotp } from "./totp"
 import { emptyVault, parseVault, type VaultData } from "./vault"
 
 export type CreateStep = "key" | "encrypt" | "write" | "verify"
 export type SaveProblem = "conflict" | "permission" | "missing" | "unknown"
+
+/** What the vault asks for after the master password. */
+export type SecondStep = "app" | "passkey"
+export type Proof = { by: "app"; code: string } | { by: "passkey" } | { by: "recovery"; code: string }
 
 export interface SessionState {
   status: "loading" | "empty" | "locked" | "unlocked"
@@ -16,6 +26,10 @@ export interface SessionState {
   problem: SaveProblem | null
   /** The browser can't write to files, so the user downloads the vault manually. */
   manual: boolean
+  /** Two-step sign-in used by the open vault. */
+  method: SecondStep | null
+  /** The password was accepted and this is still needed. */
+  asking: SecondStep | null
 }
 
 const initial: SessionState = {
@@ -25,7 +39,26 @@ const initial: SessionState = {
   dirty: false,
   problem: null,
   manual: false,
+  method: null,
+  asking: null,
 }
+
+interface Opened {
+  master: MasterKeys
+  kdf: Kdf
+  key: VaultKey
+  data: VaultData
+  outdated?: boolean
+}
+type Pending = { step: "app"; opened: Opened } | { step: "passkey"; file: VaultFile; master: MasterKeys }
+
+/** How long a half-finished sign-in may wait, and how many wrong codes it takes to start over. */
+const PENDING_MS = 120_000
+const MAX_CODES = 5
+
+export const hashRecovery = async (code: string) =>
+  toBase32(new Uint8Array(await crypto.subtle.digest("SHA-256", fromBase32(code))))
+const recoveryMatches = async (code: string, hash: string) => cleanBase32(code).length === 32 && (await hashRecovery(code)) === hash
 
 class ConflictError extends Error {}
 
@@ -33,7 +66,11 @@ export class VaultSession {
   private state = initial
   private listeners = new Set<() => void>()
   private handle: FileSystemFileHandle | null = null
-  private key: CryptoKey | null = null
+  private master: MasterKeys | null = null
+  private key: VaultKey | null = null
+  private pending: Pending | null = null
+  private pendingTimer: ReturnType<typeof setTimeout> | undefined
+  private wrongCodes = 0
   private kdf: Kdf | null = null
   /** Latest encrypted version. Survives locking if writing to disk failed. */
   private bytes: Bytes = new Uint8Array()
@@ -66,6 +103,7 @@ export class VaultSession {
   }
 
   private attach(handle: FileSystemFileHandle) {
+    this.cancelSecond()
     this.handle = handle
     this.bytes = this.diskBytes = new Uint8Array()
     this.set({ ...initial, status: "locked", fileName: handle.name })
@@ -81,18 +119,19 @@ export class VaultSession {
     const fileName = handle?.name ?? "passwords.latch"
     await onStep("key", fileName)
     const kdf = newKdf()
-    const key = await deriveKey(password, kdf)
+    const master = await deriveKey(password, kdf)
+    const key = passwordKey(master, kdf)
     await onStep("encrypt", fileName)
     const data = emptyVault()
-    const bytes = await encryptVault(data, key, kdf)
+    const bytes = await encryptVault(data, key)
     await onStep("write", fileName)
     if (handle) await disk.writeBytes(handle, bytes)
     else disk.downloadBytes(fileName, bytes)
     await onStep("verify", fileName)
-    parseVault(await decryptWithKey(parseFile(handle ? await disk.readBytes(handle) : bytes), key))
+    parseVault(await decryptWithKey(parseFile(handle ? await disk.readBytes(handle) : bytes), key.cipher))
     if (handle) await disk.rememberHandle(handle)
     return () => {
-      Object.assign(this, { handle, key, kdf, bytes, diskBytes: bytes })
+      Object.assign(this, { handle, master, key, kdf, bytes, diskBytes: bytes })
       this.set({ ...initial, status: "unlocked", fileName, data, manual: !handle })
     }
   }
@@ -107,12 +146,15 @@ export class VaultSession {
   async openUploaded(file: File) {
     const bytes = await disk.fileBytes(file)
     parseFile(bytes)
+    this.cancelSecond()
     this.handle = null
     this.bytes = this.diskBytes = bytes
     this.set({ ...initial, status: "locked", fileName: file.name, manual: true })
   }
 
+  /** First step. Leaves the vault open, or waiting for the second step (see `asking`). */
   async unlock(password: string) {
+    this.cancelSecond()
     if (this.handle && !this.state.dirty) {
       if (!(await disk.ensureAccess(this.handle))) throw new Error(t("errAccess"))
       try {
@@ -123,13 +165,114 @@ export class VaultSession {
         throw e
       }
     }
-    const opened = await openVault(this.bytes, password)
-    const data = parseVault(opened.value)
-    // Files in the old format or with a cheaper KDF get a new salt and key now, while the password is known.
-    this.kdf = opened.outdated ? newKdf() : opened.kdf
-    this.key = opened.outdated ? await deriveKey(password, this.kdf) : opened.key
-    this.set({ status: "unlocked", data, dirty: this.state.dirty || opened.outdated })
-    if (opened.outdated) void this.save()
+    const file = parseFile(this.bytes)
+    const master = await masterKeys(file, password)
+    // With a passkey the password can't be checked on its own: that takes both.
+    if (file.version === 3) return this.askSecond({ step: "passkey", file, master })
+    const data = parseVault(await decryptWithKey(file, master.direct))
+    let opened: Opened = { master, kdf: file.kdf, key: passwordKey(master, file.kdf), data }
+    if (isOutdated(file)) {
+      // Old format or cheaper KDF: get a new salt and key now, while the password is known.
+      const kdf = newKdf()
+      const next = await deriveKey(password, kdf)
+      opened = { master: next, kdf, key: passwordKey(next, kdf), data, outdated: true }
+    }
+    if (data.appCodes) this.askSecond({ step: "app", opened })
+    else this.enter(opened)
+  }
+
+  private enter({ master, kdf, key, data, outdated = false }: Opened) {
+    this.cancelSecond()
+    Object.assign(this, { master, kdf, key })
+    const method = passkeyOf(key.head) ? "passkey" : data.appCodes ? "app" : null
+    this.set({ status: "unlocked", data, method, dirty: this.state.dirty || outdated })
+    if (outdated) void this.save()
+  }
+
+  private askSecond(pending: Pending) {
+    this.pending = pending
+    this.wrongCodes = 0
+    this.pendingTimer = setTimeout(this.cancelSecond, PENDING_MS)
+    this.set({ asking: pending.step })
+  }
+
+  cancelSecond = () => {
+    clearTimeout(this.pendingTimer)
+    this.pending = null
+    if (this.state.asking) this.set({ asking: null })
+  }
+
+  /** Second step. */
+  async prove(proof: Proof) {
+    const { pending } = this
+    if (!pending) throw new Error(t("errStartOver"))
+    if (pending.step === "passkey") {
+      const { file, master } = pending
+      try {
+        const key = await this.unwrap(file.head, master, proof)
+        const data = parseVault(await decryptWithKey(file, key.cipher))
+        if (this.pending === pending) this.enter({ master, kdf: file.kdf, key, data })
+      } catch (e) {
+        // Either secret may be the wrong one, so both are asked again.
+        if (e instanceof WrongPasswordError) this.cancelSecond()
+        throw e
+      }
+      return
+    }
+    if (await this.codeMatches(pending.opened.data, proof)) {
+      if (this.pending === pending) this.enter(pending.opened)
+      return
+    }
+    if (++this.wrongCodes >= MAX_CODES) {
+      this.cancelSecond()
+      throw new WrongPasswordError(t("errStartOver"))
+    }
+    throw new Error(t(proof.by === "recovery" ? "errRecovery" : "errCode"))
+  }
+
+  private async unwrap(head: Bytes, master: MasterKeys, proof: Proof) {
+    if (proof.by === "recovery") return unwrapKey(head, master, "recovery", fromBase32(proof.code))
+    return unwrapKey(head, master, "passkey", await usePasskeySecret(passkeyOf(head)!))
+  }
+
+  private async codeMatches({ appCodes }: VaultData, proof: Proof) {
+    if (!appCodes || proof.by === "passkey") return false
+    return proof.by === "app" ? verifyTotp(appCodes.secret, proof.code) : recoveryMatches(proof.code, appCodes.recovery)
+  }
+
+  async turnOnApp(secret: string, recoveryCode: string) {
+    const appCodes = { secret, recovery: await hashRecovery(recoveryCode) }
+    if (!this.state.data || this.state.method) return
+    this.set({ method: "app" })
+    this.mutate((d) => ({ ...d, appCodes }))
+  }
+
+  /** From here on the file needs the password and the passkey. Both ways in are tried before switching to them. */
+  async turnOnPasskey(passkey: PasskeyRef & { secret: Bytes }, recoveryCode: string) {
+    const { master, kdf } = this
+    if (!master || !kdf || this.state.method) return
+    const key = await passkeyKey(master, kdf, passkey, recoveryCode)
+    const sample = parseFile(await encryptVault("sample", key))
+    for (const [slot, secret] of [["passkey", passkey.secret], ["recovery", fromBase32(recoveryCode)]] as const)
+      await decryptWithKey(sample, (await unwrapKey(sample.head, master, slot, secret)).cipher)
+    passkey.secret.fill(0)
+    if (this.master !== master) throw new Error(t("errGeneric"))
+    this.key = key
+    this.set({ method: "passkey" })
+    this.mutate((d) => ({ ...d }))
+  }
+
+  /** Needs the second step once more, so a computer left unlocked is not enough. */
+  async turnOffSecond(proof: Proof) {
+    const { master, kdf, key } = this
+    const { data, method } = this.state
+    if (!master || !kdf || !key || !data || !method) return
+    if (method === "passkey") await this.unwrap(key.head, master, proof)
+    else if (!(await this.codeMatches(data, proof))) throw new Error(t(proof.by === "recovery" ? "errRecovery" : "errCode"))
+    if (this.master !== master) return
+    this.key = passwordKey(master, kdf)
+    this.set({ method: null })
+    this.mutate((d) => ({ ...d, appCodes: null }))
   }
 
   mutate(change: (data: VaultData) => VaultData) {
@@ -142,8 +285,8 @@ export class VaultSession {
   save(force = false): Promise<void> {
     return this.serial(async () => {
       const { data } = this.state
-      if (!data || !this.key || !this.kdf || !this.state.dirty) return
-      this.bytes = await encryptVault(data, this.key, this.kdf)
+      if (!data || !this.key || !this.state.dirty) return
+      this.bytes = await encryptVault(data, this.key)
       if (!this.handle) return
       try {
         if ((await this.handle.queryPermission({ mode: "readwrite" })) !== "granted")
@@ -178,30 +321,29 @@ export class VaultSession {
       if (!this.handle || !this.key) return
       const bytes = await disk.readBytes(this.handle)
       const file = parseFile(bytes)
-      if (!this.kdf || !sameBytes(file.kdf.salt, this.kdf.salt)) {
+      if (!sameBytes(file.head, this.key.head)) {
         // The file was replaced by a vault with a different key: ours won't open it.
         this.drop()
         this.set({ dirty: false, problem: null })
         return
       }
-      const data = parseVault(await decryptWithKey(file, this.key))
+      const data = parseVault(await decryptWithKey(file, this.key.cipher))
       this.bytes = this.diskBytes = bytes
-      this.set({ data, dirty: false, problem: null })
+      this.set({ data, dirty: false, problem: null, method: passkeyOf(file.head) ? "passkey" : data.appCodes ? "app" : null })
     })
   }
 
   private drop() {
-    this.key = null
-    this.kdf = null
-    this.set({ status: "locked", data: null })
+    this.master = this.key = this.kdf = null
+    this.set({ status: "locked", data: null, method: null })
   }
 
   lock() {
     return this.serial(async () => {
       if (this.state.status !== "unlocked") return
       // Unsaved changes stay in memory in encrypted form only.
-      if (this.state.dirty && this.state.data && this.key && this.kdf)
-        this.bytes = await encryptVault(this.state.data, this.key, this.kdf)
+      if (this.state.dirty && this.state.data && this.key)
+        this.bytes = await encryptVault(this.state.data, this.key)
       this.drop()
     })
   }
@@ -211,8 +353,8 @@ export class VaultSession {
     const handle = await disk.pickNewFile(this.state.fileName)
     await this.serial(async () => {
       const { data } = this.state
-      if (!data || !this.key || !this.kdf) return
-      const bytes = await encryptVault(data, this.key, this.kdf)
+      if (!data || !this.key) return
+      const bytes = await encryptVault(data, this.key)
       await disk.writeBytes(handle, bytes)
       await disk.rememberHandle(handle)
       Object.assign(this, { handle, bytes, diskBytes: bytes })
@@ -224,8 +366,8 @@ export class VaultSession {
   downloadCopy() {
     return this.serial(async () => {
       const { data, manual, fileName } = this.state
-      if (!data || !this.key || !this.kdf) return
-      const bytes = await encryptVault(data, this.key, this.kdf)
+      if (!data || !this.key) return
+      const bytes = await encryptVault(data, this.key)
       const stamp = new Date().toISOString().slice(0, 10)
       disk.downloadBytes(manual ? fileName : fileName.replace(/(\.latch)?$/, `-${stamp}.latch`), bytes)
       if (manual) {
@@ -238,7 +380,8 @@ export class VaultSession {
   async forget() {
     await disk.forgetHandle()
     this.handle = null
-    this.key = this.kdf = null
+    this.cancelSecond()
+    this.master = this.key = this.kdf = null
     this.bytes = this.diskBytes = new Uint8Array()
     this.set({ ...initial, status: "empty" })
   }

@@ -34,6 +34,21 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
   </tr>
 </table>
 
+## Two-step sign-in
+
+After the master password, Latch can ask for something only you have.
+
+| | Authenticator app | Passkey or security key |
+| --- | --- | --- |
+| Examples | Google Authenticator, Authy | Windows Hello, a phone, a USB key |
+| What it does | Asks for a 6-digit code on this page | Mixes a secret from the device into the encryption |
+| Someone knows your password and uses Latch | Stopped | Stopped |
+| Someone knows your password and copied the file | **Not stopped**: a code can't add encryption without a server | Stopped |
+
+Both come with a recovery code for when the phone or key is lost. Copies of the file made before turning this on still open without the second step.
+
+<img src="docs/screenshots/settings.png" alt="Settings with two-step sign-in">
+
 ## Screenshots
 
 <img src="docs/screenshots/overview.png" alt="Vault overview">
@@ -51,6 +66,8 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
   </tr>
 </table>
 
+<img src="docs/screenshots/generator.png" alt="Password generator">
+
 <img src="docs/screenshots/ukrainian.png" alt="Unlock screen in Ukrainian">
 
 <div align="center">
@@ -63,6 +80,8 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
 
 - **Overview** with password health, recent items and the live privacy checks
 - **Logins, cards and notes** with search (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and favorites
+- **Two-step sign-in** with an authenticator app or a passkey
+- **Fast with big vaults**: only the rows on screen are drawn, so thousands of items open at once
 - **Colored tags** for any item, with their own sections in the sidebar
 - **Drawn payment cards** that recognise Visa, Mastercard, Maestro, Amex, Discover and UnionPay, and notice a mistyped number
 - **English and Ukrainian**, chosen from your browser or with a switch
@@ -90,6 +109,7 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
 ```mermaid
 flowchart LR
   A[Master password] -->|Argon2id| B[256-bit key]
+  P[Passkey, optional] -.->|HKDF| B
   B -->|AES-256-GCM| C[(passwords.latch<br>on your disk)]
 ```
 
@@ -100,6 +120,8 @@ flowchart LR
 - The contents are encrypted with **AES-256-GCM**, using a new IV on every save. Changing any byte, header included, makes the file refuse to open.
 - The size is padded to 4 KiB steps, so it says little about how much is inside.
 - Vaults in the older format still open, and are upgraded on the first unlock.
+
+- With a passkey turned on, a password guess can't even be checked without the device or the recovery code.
 
 **If someone tries to inject code**
 
@@ -129,12 +151,26 @@ flowchart LR
 
 Bytes 0-39 are authenticated as additional data.
 
+Version `3` is used with a passkey. The contents are encrypted with a random key, stored twice in the header: wrapped for the passkey and for the recovery code.
+
+| Bytes | Field |
+| --- | --- |
+| 0-27 | As above, version `3` |
+| 28-59 | Passkey salt (WebAuthn PRF input) |
+| 60-119 | Vault key wrapped with HKDF(Argon2id result, passkey secret) |
+| 120-179 | Vault key wrapped with HKDF(Argon2id result, recovery code) |
+| 180- | Passkey id length (2 bytes) and id |
+| then | IV (12 bytes), ciphertext and tag |
+
+The whole header is authenticated as additional data.
+
 </details>
 
 **What it does not protect against**
 
 - A weak master password. Anyone holding the file can guess offline, so length matters most.
 - If someone learns your master password, you can't change it. Create a new vault and update the passwords stored in the old one.
+- If you use a passkey and lose both it and the recovery code, the vault can't be opened.
 - Malware or a malicious browser extension can read a vault while it is unlocked.
 - The code is loaded from GitHub Pages, so whoever controls this repository controls the site.
 - Windows clipboard history (<kbd>Win</kbd>+<kbd>V</kbd>), if enabled, may keep copied passwords.
@@ -145,7 +181,7 @@ Bytes 0-39 are authenticated as additional data.
 ```sh
 npm install
 npm run dev      # start locally
-npm test         # encryption, storage, validation and import tests
+npm test         # encryption, two-step, storage and import tests
 npm run deploy   # build and publish to the gh-pages branch
 ```
 

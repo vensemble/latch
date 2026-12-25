@@ -2,8 +2,8 @@ import {
   Check, CreditCard, House, Download, KeyRound, Layers, LockKeyhole, Pencil, Plus, RefreshCw, Search, Settings as Cog,
   ShieldCheck, Sparkles, Star, StickyNote, TriangleAlert, type LucideIcon,
 } from "lucide-react"
-import { AnimatePresence, motion } from "motion/react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { motion } from "motion/react"
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Dial } from "@/components/dial"
 import { Generator } from "@/components/generator"
@@ -18,6 +18,7 @@ import { makeTag, TagDialog, TagDot } from "@/components/tags"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { useWindow } from "@/hooks/use-window"
 import { useAutoLock } from "@/hooks/use-auto-lock"
 import { clearClipboardNow } from "@/lib/clipboard"
 import { isAbort } from "@/lib/file"
@@ -63,7 +64,34 @@ function inView(item: Item, view: View) {
   return view === "all" || (view === "favorite" ? item.favorite : item.type === view)
 }
 
-export function VaultScreen({ session, state, data }: { session: VaultSession; state: SessionState; data: VaultData }) {
+/** Fixed row height lets the list skip everything that is off screen. */
+const ROW = 66
+const Row = memo(function Row({ item, tags, active, onSelect }: { item: Item; tags: Tag[]; active: boolean; onSelect: (id: string) => void }) {
+  return (
+    <li style={{ height: ROW }}>
+      <button
+        onClick={() => onSelect(item.id)}
+        aria-current={active || undefined}
+        className={cn(
+          "flex h-16 w-full items-center gap-3 rounded-2xl px-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          active ? "bg-linear-to-r from-primary/30 to-rose/15" : "hover:bg-accent/50",
+        )}
+      >
+        <ItemIcon item={item} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{item.title}</span>
+          <span className="block truncate text-sm text-muted-foreground">{subtitle(item)}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          {tags.filter((tag) => item.tags.includes(tag.id)).slice(0, 4).map((tag) => <TagDot key={tag.id} tag={tag} className="size-2" />)}
+          {item.favorite && <Star className="ml-0.5 size-3.5 fill-primary text-primary" aria-label={t("favorite")} />}
+        </span>
+      </button>
+    </li>
+  )
+})
+
+export default function VaultScreen({ session, state, data }: { session: VaultSession; state: SessionState; data: VaultData }) {
   const [view, setView] = useState<View>("home")
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string | null>(null)
@@ -89,10 +117,31 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  const items = data.items
-    .filter((i) => inView(i, view) && matches(i, query, data.tags))
-    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title, getLang()))
+  const lang = getLang()
+  const sorted = useMemo(() => {
+    const { compare } = new Intl.Collator(lang)
+    return [...data.items].sort((a, b) => Number(b.favorite) - Number(a.favorite) || compare(a.title, b.title))
+  }, [data.items, lang])
+  const typed = useDeferredValue(query)
+  const items = useMemo(() => sorted.filter((i) => inView(i, view) && matches(i, typed, data.tags)), [sorted, view, typed, data.tags])
+  const counts = useMemo(() => {
+    const n = new Map<View, number>()
+    const bump = (id: View) => n.set(id, (n.get(id) ?? 0) + 1)
+    for (const i of data.items) {
+      bump("all")
+      bump(i.type)
+      if (i.favorite) bump("favorite")
+      for (const tag of i.tags) bump(`tag:${tag}`)
+    }
+    return n
+  }, [data.items])
+  const [list, setList] = useState<HTMLUListElement | null>(null)
+  const rows = useWindow(list, items.length, ROW)
+  useEffect(() => {
+    if (list) list.scrollTop = 0
+  }, [list, view, typed])
   const current = data.items.find((i) => i.id === selected)
+  const viewName = data.tags.find((tag) => view === `tag:${tag.id}`)?.name ?? t(NAV.find((n) => n.id === view)?.label ?? "allItems")
   const autoClear = data.settings.clearClipboard
 
   const put = (item: Item) =>
@@ -151,7 +200,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
               <Icon className={cn("relative size-4", view === id && "text-primary")} />
               <span className="relative flex-1 text-left">{t(label)}</span>
               {!TOOLS.has(id) && (
-                <span className="relative font-mono text-xs text-muted-foreground">{data.items.filter((i) => inView(i, id)).length}</span>
+                <span className="relative font-mono text-xs text-muted-foreground">{counts.get(id) ?? 0}</span>
               )}
             </button>
           ))}
@@ -178,7 +227,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                   aria-label={`${t("editTag")}: ${tag.name}`}
                   className="mr-1.5 grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="font-mono text-xs group-focus-within:hidden group-hover:hidden">{data.items.filter((i) => inView(i, id)).length}</span>
+                  <span className="font-mono text-xs group-focus-within:hidden group-hover:hidden">{counts.get(id) ?? 0}</span>
                   <Pencil className="hidden size-3.5 group-focus-within:block group-hover:block" />
                 </button>
               </div>
@@ -201,19 +250,20 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
               <Overview data={data} onOpen={openItem} onView={open} onAdd={add} onNewTag={newTag} />
             )}
             {view === "generator" && (
-              <div className="animate-in fade-in slide-in-from-bottom-3 mx-auto max-w-lg space-y-6 p-5 duration-500 sm:p-8">
-                <h2 className="font-display text-2xl font-medium tracking-tight">{t("genTitle")}</h2>
-                <Generator autoClear={autoClear} />
-              </div>
+              <Generator autoClear={autoClear} />
             )}
             {view === "health" && (
-              <Health items={data.items} onOpen={openItem} />
+              <Health data={data} method={state.method} onOpen={openItem} onSettings={() => open("settings")} />
             )}
             {view === "settings" && <Settings session={session} state={state} data={data} />}
           </main>
         ) : (
           <div className="flex min-h-0 flex-1 md:gap-3">
             <section className={cn("flex w-full flex-col md:panel md:w-80 md:rounded-3xl lg:w-96", current && "hidden md:flex")}>
+              <div className="hidden items-baseline justify-between gap-3 px-5 pt-5 md:flex">
+                <h1 className="truncate font-display text-lg font-medium">{viewName}</h1>
+                <span className="font-mono text-sm text-muted-foreground">{items.length}</span>
+              </div>
               <div className="flex gap-2 p-4">
                 <div className="relative flex-1">
                   <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
@@ -265,31 +315,12 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                   <Plus className="size-4" />
                 </button>
               </div>
-              <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
-                <AnimatePresence initial={false}>
-                  {items.map((item) => (
-                    <motion.li key={item.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-                      <button
-                        onClick={() => setSelected(item.id)}
-                        aria-current={selected === item.id || undefined}
-                        className={cn(
-                          "focus-visible:ring-ring flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors outline-none focus-visible:ring-2",
-                          selected === item.id ? "bg-linear-to-r from-primary/20 to-rose/10" : "hover:bg-accent/50",
-                        )}
-                      >
-                        <ItemIcon item={item} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{item.title}</span>
-                          <span className="text-muted-foreground block truncate text-sm">{subtitle(item)}</span>
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          {data.tags.filter((tag) => item.tags.includes(tag.id)).slice(0, 4).map((tag) => <TagDot key={tag.id} tag={tag} className="size-2" />)}
-                          {item.favorite && <Star className="ml-0.5 size-3.5 fill-primary text-primary" aria-label={t("favorite")} />}
-                        </span>
-                      </button>
-                    </motion.li>
-                  ))}
-                </AnimatePresence>
+              <ul ref={setList} className="flex-1 overflow-y-auto px-2 pb-4">
+                <li aria-hidden="true" style={{ height: rows.before }} />
+                {items.slice(rows.first, rows.last).map((item) => (
+                  <Row key={item.id} item={item} tags={data.tags} active={selected === item.id} onSelect={setSelected} />
+                ))}
+                <li aria-hidden="true" style={{ height: rows.after }} />
                 {!items.length && (
                   <li className="px-3 py-12 text-center text-sm leading-relaxed text-muted-foreground">
                     {query ? t("nothingFound") : t(EMPTY[view] ?? "emptyTag")}

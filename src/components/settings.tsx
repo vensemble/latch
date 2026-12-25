@@ -1,8 +1,10 @@
 import { Download, FolderInput, LockKeyhole, Upload } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 import { toast } from "sonner"
+import { Hero, HeroTitle } from "@/components/hero"
 import { LangSwitch } from "@/components/lang-switch"
 import { findTag, makeTag } from "@/components/tags"
+import { TwoStep } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -68,16 +70,22 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
   )
 
   return (
-    <div className="mx-auto max-w-2xl animate-in space-y-4 p-5 duration-500 fade-in slide-in-from-bottom-3 sm:p-8">
-      <div className="flex items-center justify-between pb-2">
-        <h2 className="font-display text-2xl font-medium tracking-tight">{t("settings")}</h2>
+    <div className="mx-auto grid max-w-5xl animate-in gap-4 p-3 duration-300 fade-in slide-in-from-bottom-2 sm:p-5 lg:grid-cols-2">
+      <Hero className="flex flex-wrap items-end justify-between gap-6 pt-14 sm:pt-20 lg:col-span-2">
+        <div className="min-w-0">
+          <HeroTitle>{t("settings")}</HeroTitle>
+          <p className="mt-2 truncate font-mono text-sm text-foreground/85">
+            {state.fileName}, {t("itemsCount", { count: data.items.length })}
+          </p>
+        </div>
         <LangSwitch />
+      </Hero>
+      <div className="lg:col-span-2">
+        <TwoStep session={session} state={state} />
       </div>
 
       <Panel title={t("vaultFile")}>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          <span className="font-mono text-foreground">{state.fileName}</span>
-          <br />
           {t("vaultFileText")}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -131,7 +139,7 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
         {toggle("clip", t("clearClipboard"), "clearClipboard")}
       </Panel>
 
-      <section className="panel flex gap-4 rounded-3xl p-5 sm:p-6">
+      <section className="panel flex gap-4 rounded-3xl p-5 sm:p-6 lg:col-span-2">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
           <LockKeyhole className="size-5" />
         </span>

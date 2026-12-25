@@ -393,6 +393,11 @@ const Aurora = ({
     const frame = (now: number) => {
       raf = 0;
       if (!visible || document.hidden) return;
+      // 30 frames a second is plenty for a slow gradient.
+      if (last && now - last < 30) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
       last = now;

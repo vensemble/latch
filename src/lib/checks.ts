@@ -1,4 +1,4 @@
-import { decryptWithKey, deriveKey, encryptVault, newKdf, parseFile } from "./crypto"
+import { decryptWithKey, deriveKey, encryptVault, newKdf, parseFile, passwordKey } from "./crypto"
 import { recallHandle } from "./file"
 import type { Key } from "./i18n"
 
@@ -36,12 +36,12 @@ function sendingBlocked(): Promise<boolean> {
 async function encryptionWorks(): Promise<boolean> {
   // Smaller KDF settings than a real vault: this only proves that the pieces work in this browser.
   const kdf = { ...newKdf(), memoryKiB: 19456, iterations: 1 }
-  const key = await deriveKey("self-test", kdf)
-  const bytes = await encryptVault("sample", key, kdf)
+  const key = passwordKey(await deriveKey("self-test", kdf), kdf)
+  const bytes = await encryptVault("sample", key)
   const file = parseFile(bytes)
-  if (new TextDecoder("latin1").decode(bytes).includes("sample") || (await decryptWithKey(file, key)) !== "sample") return false
+  if (new TextDecoder("latin1").decode(bytes).includes("sample") || (await decryptWithKey(file, key.cipher)) !== "sample") return false
   const other = await deriveKey("wrong", kdf)
-  return decryptWithKey(file, other).then(
+  return decryptWithKey(file, other.direct).then(
     () => false,
     () => true,
   )
@@ -95,11 +95,12 @@ export const lastResults = () => last
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** Runs every check in order. `pace` is the minimum time per check, so each one can be read. */
+/** Runs every check at once and reveals the results in order. `pace` leaves time to read each one. */
 export async function runChecks(pace: number, onChange: (results: Results) => void): Promise<Results> {
   let results: Results = {}
-  for (const check of CHECKS) {
-    const [ok] = await Promise.all([check.run().catch(() => false), wait(pace)])
+  const running = CHECKS.map((check) => check.run().catch(() => false))
+  for (const [i, check] of CHECKS.entries()) {
+    const [ok] = await Promise.all([running[i], wait(pace)])
     results = { ...results, [check.id]: ok }
     onChange(results)
   }
