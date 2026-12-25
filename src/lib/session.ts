@@ -85,6 +85,9 @@ export class VaultSession {
   /** What we believe is on disk; used to notice changes made elsewhere. */
   private diskBytes: Bytes = new Uint8Array()
   private queue: Promise<unknown> = Promise.resolve()
+  /** Backups wait for each other only: a slow backup drive must not hold up saving or locking. */
+  private backupQueue: Promise<unknown> = Promise.resolve()
+  private hadVault = false
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -120,6 +123,7 @@ export class VaultSession {
   private attach(handle: FileSystemFileHandle) {
     this.cancelSecond()
     this.handle = handle
+    this.hadVault = true
     this.bytes = this.diskBytes = new Uint8Array()
     this.set({ ...this.clean(), status: "locked", fileName: handle.name })
   }
@@ -130,8 +134,10 @@ export class VaultSession {
    */
   async create(password: string, onStep: (step: CreateStep, fileName: string) => Promise<void> = async () => {}) {
     // Open the file picker before the slow KDF, while the user's click still counts.
-    const handle = disk.canUseDisk ? await disk.pickNewFile() : null
-    const fileName = handle?.name ?? "passwords.latch"
+    // Never suggest the usual name twice: one careless "Replace" would erase the vault that is already there.
+    const suggested = this.hadVault ? `passwords-${new Date().toISOString().slice(0, 10)}.latch` : "passwords.latch"
+    const handle = disk.canUseDisk ? await disk.pickNewFile(suggested) : null
+    const fileName = handle?.name ?? suggested
     await onStep("key", fileName)
     const kdf = newKdf()
     const master = await deriveKey(password, kdf)
@@ -146,7 +152,7 @@ export class VaultSession {
     parseVault(await decryptWithKey(parseFile(handle ? await disk.readBytes(handle) : bytes), key.cipher))
     if (handle) await disk.rememberHandle(handle)
     return () => {
-      Object.assign(this, { handle, master, key, kdf, bytes, diskBytes: bytes })
+      Object.assign(this, { handle, master, key, kdf, bytes, diskBytes: bytes, hadVault: true })
       this.set({ ...this.clean(), status: "unlocked", fileName, data, manual: !handle })
       void this.backup()
     }
@@ -164,6 +170,7 @@ export class VaultSession {
     parseFile(bytes)
     this.cancelSecond()
     this.handle = null
+    this.hadVault = true
     this.bytes = this.diskBytes = bytes
     this.set({ ...this.clean(), status: "locked", fileName: file.name, manual: true })
   }
@@ -367,7 +374,7 @@ export class VaultSession {
 
   /** Writes a dated encrypted copy: once a day on its own, or right now with `force`. Returns whether a copy exists. */
   backup(force = false): Promise<boolean> {
-    return this.serial(async () => {
+    const run = this.backupQueue.then(async () => {
       const { folder, key } = this
       const { data, fileName, status } = this.state
       if (!folder || !key || !data || status !== "unlocked") return false
@@ -388,6 +395,8 @@ export class VaultSession {
         return false
       }
     })
+    this.backupQueue = run
+    return run
   }
 
   async backups(): Promise<Backup[]> {

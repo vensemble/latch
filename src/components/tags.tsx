@@ -59,10 +59,10 @@ export function TagPicker({ tags, value, onChange, onCreate }: {
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange(on ? value.filter((id) => id !== tag.id) : [...value, tag.id])}
-                className={cn("flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", !on && "text-muted-foreground")}
+                className={cn("flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-[color,background-color,border-color,scale] duration-200 outline-none active:scale-95 focus-visible:ring-2 focus-visible:ring-ring", !on && "text-muted-foreground")}
                 style={on ? { borderColor: color, background: `${color}2b` } : undefined}
               >
-                {on ? <Check className="size-3.5" style={{ color }} /> : <TagDot tag={tag} className="size-2" />}
+                {on ? <Check className="draw size-3.5" style={{ color }} /> : <TagDot tag={tag} className="size-2" />}
                 <span className="truncate">{tag.name}</span>
               </button>
             )
@@ -124,10 +124,10 @@ export function TagDialog({ tag, isNew, onSave, onDelete, onClose }: {
                 aria-label={`${t("tagColor")} ${i + 1}`}
                 aria-pressed={draft.color === i}
                 onClick={() => setDraft({ ...draft, color: i })}
-                className="grid size-8 place-items-center rounded-full ring-offset-2 ring-offset-card outline-none focus-visible:ring-2 focus-visible:ring-foreground aria-pressed:ring-2 aria-pressed:ring-foreground/70"
+                className="grid size-8 place-items-center rounded-full ring-offset-2 transition-transform duration-200 hover:scale-110 ring-offset-card outline-none focus-visible:ring-2 focus-visible:ring-foreground aria-pressed:ring-2 aria-pressed:ring-foreground/70"
                 style={{ background: color }}
               >
-                {draft.color === i && <Check className="size-4 text-black/70" strokeWidth={3} />}
+                {draft.color === i && <Check className="draw size-4 text-black/70" strokeWidth={3} />}
               </button>
             ))}
           </div>

@@ -426,6 +426,17 @@ describe("session", () => {
     expect(s.getState()).toMatchObject({ dirty: false, problem: null })
   })
 
+  it("locks at once even while a backup drive hangs", async () => {
+    const { s } = await opened()
+    const hung = { kind: "directory", name: "Slow", queryPermission: () => new Promise(() => {}), requestPermission: async () => "granted" }
+    vi.spyOn(await import("./file"), "pickFolder").mockResolvedValue(hung as unknown as FileSystemDirectoryHandle)
+    void s.chooseBackupFolder()
+    await new Promise((r) => setTimeout(r, 20))
+    add(s, "x")
+    await s.lock()
+    expect(s.getState()).toMatchObject({ status: "locked", data: null })
+  })
+
   it("checks the master password without locking", async () => {
     const { s } = await opened()
     await s.verifyPassword(PW)

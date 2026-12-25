@@ -9,7 +9,7 @@ export function CheckList({ rows, className }: {
   className?: string
 }) {
   return (
-    <ul className={cn("space-y-3", className)}>
+    <ul className={cn("stagger space-y-3", className)}>
       {rows.map(({ id, label, state }) => (
         <li key={id} className={cn("flex items-center gap-3 transition-colors duration-300", state === "waiting" && "text-muted-foreground/60")}>
           <span
@@ -21,8 +21,8 @@ export function CheckList({ rows, className }: {
             )}
           >
             {state === "running" && <Busy className="scale-75" />}
-            {state === "ok" && <Check className="size-3.5" strokeWidth={3} />}
-            {state === "failed" && <X className="size-3.5" strokeWidth={3} />}
+            {state === "ok" && <Check className="draw size-3.5" strokeWidth={3} />}
+            {state === "failed" && <X className="pop size-3.5" strokeWidth={3} />}
           </span>
           {label}
           {state === "failed" && <span className="sr-only">{t("failed")}</span>}

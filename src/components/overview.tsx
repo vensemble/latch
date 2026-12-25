@@ -1,5 +1,7 @@
-import { Check, ChevronRight, Copy, CreditCard, KeyRound, Plus, RefreshCw, ShieldCheck, StickyNote, X, type LucideIcon } from "lucide-react"
+import { Check, ChevronRight, CreditCard, KeyRound, Plus, RefreshCw, ShieldCheck, StickyNote, X, type LucideIcon } from "lucide-react"
 import { useMemo, useState } from "react"
+import { CopyButton } from "@/components/copy-button"
+import { CountUp } from "@/components/count-up"
 import { Busy } from "@/components/busy"
 import { CardArt } from "@/components/card-art"
 import { Dial } from "@/components/dial"
@@ -8,7 +10,6 @@ import { ItemIcon } from "@/components/item-icon"
 import { TagDot } from "@/components/tags"
 import { Button } from "@/components/ui/button"
 import { CHECKS, lastResults, runChecks } from "@/lib/checks"
-import { copy } from "@/lib/clipboard"
 import { t, type Key } from "@/lib/i18n"
 import { audit } from "@/lib/password"
 import { subtitle, type CardItem, type ItemType, type VaultData } from "@/lib/vault"
@@ -47,10 +48,10 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
           <Plus /> {t("addLogin")}
         </Button>
       </PageHeader>
-      <div className="grid grid-cols-6 gap-4">
+      <div className="stagger grid grid-cols-6 gap-4">
         <Hero className="col-span-6 flex flex-col items-center gap-6 sm:flex-row sm:gap-8 xl:col-span-4">
           <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-36 shrink-0 sm:w-44">
-            <span className="text-2xl font-semibold tabular-nums">{report.total ? report.score : <KeyRound className="size-6 text-muted-foreground" />}</span>
+            <span className="text-2xl font-semibold tabular-nums">{report.total ? <CountUp value={report.score} /> : <KeyRound className="size-6 text-muted-foreground" />}</span>
           </Dial>
           <div className="flex-1 text-center sm:text-left">
             <HeroTitle>{t(!report.total ? "readyTitle" : problems ? "weakTitle" : "goodTitle")}</HeroTitle>
@@ -86,7 +87,7 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
                   key={card.id}
                   onClick={() => onOpen(card.id)}
                   aria-label={card.title}
-                  className="absolute inset-x-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="absolute inset-x-0 rounded-xl transition-transform duration-300 ease-out outline-none hover:-translate-y-2.5 focus-visible:ring-2 focus-visible:ring-ring"
                   style={{ top: i * 44, zIndex: i }}
                 >
                   <CardArt card={card} />
@@ -105,11 +106,11 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
 
         <div className="col-span-6 grid grid-cols-3 gap-3 sm:gap-4 md:col-span-3 md:grid-cols-1 xl:col-span-6 xl:grid-cols-3">
           {TILES.map(({ type, label, add, icon: Icon }) => (
-            <div key={type} className="panel relative rounded-2xl transition-colors hover:bg-accent/40">
+            <div key={type} className="panel lift group relative rounded-2xl">
               <button onClick={() => onView(type)} className="flex size-full flex-col gap-3 rounded-2xl p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex-row md:items-center md:p-5">
-                <Icon className="size-5 text-primary" />
+                <Icon className="size-5 text-primary transition-transform duration-300 group-hover:scale-115" />
                 <span className="min-w-0 flex-1 truncate text-sm md:text-base">{t(label)}</span>
-                <span className="text-xl font-semibold tabular-nums md:mr-10">{counts.get(type) ?? 0}</span>
+                <span className="text-xl font-semibold tabular-nums md:mr-10"><CountUp value={counts.get(type) ?? 0} /></span>
               </button>
               <Button size="icon-sm" variant="ghost" className="absolute top-1/2 right-4 hidden -translate-y-1/2 md:inline-flex" aria-label={t(add)} onClick={() => onAdd(type)}>
                 <Plus />
@@ -121,7 +122,7 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
         <section className="panel col-span-6 rounded-2xl p-3 lg:col-span-4">
           <h2 className="px-2 pt-2 pb-3 font-medium">{t("recent")}</h2>
           {!recent.length && <p className="px-2 pb-4 text-sm text-muted-foreground">{t("emptyAll")}</p>}
-          <ul>
+          <ul className="stagger">
             {recent.map((item) => (
               <li key={item.id} className="flex items-center rounded-xl transition-colors hover:bg-accent/60">
                 <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -136,9 +137,7 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
                   {item.type !== "login" && <ChevronRight className="mr-3 size-4 text-muted-foreground" />}
                 </button>
                 {item.type === "login" && item.password && (
-                  <Button size="icon" variant="ghost" className="mr-1" aria-label={t("copyPasswordFor", { title: item.title })} onClick={() => copy(item.password, t("password"), data.settings.clearClipboard)}>
-                    <Copy />
-                  </Button>
+                  <CopyButton size="icon" variant="ghost" className="mr-1" aria-label={t("copyPasswordFor", { title: item.title })} value={item.password} label={t("password")} autoClear={data.settings.clearClipboard} />
                 )}
               </li>
             ))}
@@ -196,7 +195,7 @@ function Privacy() {
         {CHECKS.map(({ id, label }) => (
           <li key={id} className="flex items-start gap-2.5">
             {results[id] ? (
-              <Check className="mt-0.5 size-4 shrink-0 text-good" />
+              <Check className="draw mt-0.5 size-4 shrink-0 text-good" />
             ) : results[id] === false ? (
               <X className="mt-0.5 size-4 shrink-0 text-[#ff8b9a]" />
             ) : (

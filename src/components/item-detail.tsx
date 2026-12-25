@@ -1,6 +1,7 @@
-import { ArrowLeft, Copy, ExternalLink, Eye, EyeOff, Pencil, RotateCcw, Star, Trash2 } from "lucide-react"
+import { ArrowLeft, ExternalLink, Eye, EyeOff, Pencil, RotateCcw, Star, Trash2 } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
 import { CardArt } from "@/components/card-art"
+import { CopyButton } from "@/components/copy-button"
 import { ItemHistory } from "@/components/item-history"
 import { ItemIcon } from "@/components/item-icon"
 import { StrengthMeter } from "@/components/password-input"
@@ -11,7 +12,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { BRAND_NAMES, detectBrand } from "@/lib/card"
-import { copy } from "@/lib/clipboard"
 import { getLang, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { safeUrl, subtitle, type Item, type Tag } from "@/lib/vault"
@@ -42,17 +42,15 @@ function Row({ label, value, secret, autoClear, children }: {
     <div className="flex items-center gap-1 border-t py-3.5 first:border-t-0">
       <div className="min-w-0 flex-1">
         <div className="text-xs text-muted-foreground">{label}</div>
-        <div className={cn("mt-1 break-all", secret && "font-mono")}>{secret && !shown ? "••••••••••••" : value}</div>
+        <div key={String(shown)} className={cn("mt-1 break-all", secret && "unblur font-mono")}>{secret && !shown ? "••••••••••••" : value}</div>
       </div>
       {children}
       {secret && (
         <Button size="icon" variant="ghost" aria-label={t(shown ? "hideIt" : "showIt", { label })} onClick={() => setShown(!shown)}>
-          {shown ? <EyeOff /> : <Eye />}
+          {shown ? <EyeOff className="pop" /> : <Eye className="pop" />}
         </Button>
       )}
-      <Button size="icon" variant="ghost" aria-label={t("copyIt", { label })} onClick={() => copy(value, label, autoClear)}>
-        <Copy />
-      </Button>
+      <CopyButton size="icon" variant="ghost" aria-label={t("copyIt", { label })} value={value} label={label} autoClear={autoClear} />
     </div>
   )
 }
@@ -75,7 +73,7 @@ export function ItemDetail({ item, tags, autoClear, onBack, onEdit, onFavorite, 
   const mine = tags.filter((tag) => item.tags.includes(tag.id))
   const main = item.type === "login" ? item.password : item.type === "card" ? item.number.replace(/\D/g, "") : ""
   return (
-    <div className="page mx-auto max-w-2xl space-y-5 p-5 sm:p-8">
+    <div className="stagger mx-auto max-w-2xl space-y-5 p-5 sm:p-8">
         <Button variant="ghost" size="sm" className="-ml-2 lg:hidden" onClick={onBack}>
           <ArrowLeft /> {t("backToList")}
         </Button>
@@ -114,7 +112,7 @@ export function ItemDetail({ item, tags, autoClear, onBack, onEdit, onFavorite, 
             ) : (
               <>
                 <Button size="icon" variant="ghost" aria-pressed={item.favorite} aria-label={t("favorite")} onClick={onFavorite}>
-                  <Star className={item.favorite ? "fill-primary text-primary" : ""} />
+                  <Star key={String(item.favorite)} className={item.favorite ? "pop fill-primary text-primary" : ""} />
                 </Button>
                 <Button size="icon" variant="ghost" aria-label={t("edit")} onClick={onEdit}>
                   <Pencil />
@@ -146,9 +144,9 @@ export function ItemDetail({ item, tags, autoClear, onBack, onEdit, onFavorite, 
           </button>
         )}
         {main && (
-          <Button size="lg" className="h-12 w-full rounded-xl" onClick={() => copy(main, t(item.type === "card" ? "cardNumber" : "password"), autoClear)}>
-            <Copy /> {t(item.type === "card" ? "copyNumber" : "copyPassword")}
-          </Button>
+          <CopyButton size="lg" className="h-12 w-full rounded-xl" value={main} label={t(item.type === "card" ? "cardNumber" : "password")} autoClear={autoClear}>
+            {t(item.type === "card" ? "copyNumber" : "copyPassword")}
+          </CopyButton>
         )}
 
         <div className="panel rounded-2xl px-5 py-2">

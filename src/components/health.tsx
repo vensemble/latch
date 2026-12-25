@@ -1,5 +1,6 @@
 import { Check, ChevronRight, KeyRound, ShieldCheck, X } from "lucide-react"
 import { useMemo, useState } from "react"
+import { CountUp } from "@/components/count-up"
 import { Dial } from "@/components/dial"
 import { Hero, HeroTitle, PageHeader } from "@/components/hero"
 import { ItemIcon } from "@/components/item-icon"
@@ -39,11 +40,11 @@ export function Health({ data, method, onOpen, onSettings }: {
   ] as const
 
   return (
-    <div className="mx-auto max-w-6xl page space-y-4 p-4 sm:p-6">
+    <div className="mx-auto max-w-6xl stagger space-y-4 p-4 sm:p-6">
       <PageHeader title={t("healthTitle")} />
       <Hero className="flex flex-col items-center gap-6 sm:flex-row sm:gap-9">
         <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-36 shrink-0 sm:w-44">
-          <span className="text-2xl font-semibold">{report.total ? report.score : <KeyRound className="size-7" />}</span>
+          <span className="text-2xl font-semibold">{report.total ? <CountUp value={report.score} /> : <KeyRound className="size-7" />}</span>
         </Dial>
         <div className="text-center sm:text-left">
           <HeroTitle>{t(!report.total ? "emptyLogin" : report.score === 100 ? "healthGood" : "healthBad")}</HeroTitle>
@@ -59,16 +60,16 @@ export function Health({ data, method, onOpen, onSettings }: {
                 key={id}
                 aria-pressed={only === id}
                 onClick={() => setOnly(only === id ? null : id)}
-                className={cn("flex flex-col rounded-2xl border p-4 text-left bg-card transition-colors outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring sm:p-5", only === id && "border-current")}
+                className={cn("flex flex-col rounded-2xl border p-4 text-left bg-card lift outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5", only === id && "border-current")}
                 style={{ color }}
               >
-                <span className="block text-3xl font-semibold">{report[id].length}</span>
+                <span className="block text-3xl font-semibold"><CountUp value={report[id].length} /></span>
                 <span className="mt-1 block text-sm text-foreground">{t(id)}</span>
                 <span className="mt-1 hidden text-xs leading-relaxed text-muted-foreground sm:block">{t(hint)}</span>
               </button>
             ))}
           </div>
-          <section className="panel rounded-2xl p-2">
+          <section key={only} className="panel stagger rounded-2xl p-2">
             {!list.length && (
               <p className="flex items-center gap-2.5 p-4 text-good">
                 <ShieldCheck className="size-5" /> {t("healthNone")}

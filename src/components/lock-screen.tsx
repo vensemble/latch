@@ -3,6 +3,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { Ambient } from "@/components/ambient"
 import { Busy } from "@/components/busy"
 import { Dial } from "@/components/dial"
 import { LangSwitch } from "@/components/lang-switch"
@@ -51,6 +52,7 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
   return (
     <main className="dusk relative isolate flex min-h-dvh flex-col overflow-hidden">
 
+      <Ambient />
       <header className="relative z-10 flex items-center gap-3 px-5 py-5 sm:px-10 sm:py-7">
         <Logo />
         <span className="flex-1 text-base font-semibold">Latch</span>
@@ -65,10 +67,11 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
       </header>
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 content-center items-center gap-6 px-5 pb-10 sm:px-10 lg:grid-cols-[1fr_27rem] lg:gap-12">
-        <div className="mx-auto w-28 sm:w-40 lg:mx-0 lg:-my-40 lg:-ml-[12vw] lg:w-[min(58vw,110dvh,58rem)]">
+        <div className="relative mx-auto w-28 sm:w-40 lg:mx-0 lg:-my-40 lg:-ml-[12vw] lg:w-[min(58vw,110dvh,58rem)]">
+          <div aria-hidden="true" className="breathe absolute inset-[22%] rounded-full bg-[radial-gradient(closest-side,#ff94683d,transparent)]" />
           <Dial progress={progress}>
             {progress === 5 ? (
-              <LockKeyholeOpen className="size-[12%] text-primary" />
+              <LockKeyholeOpen className="pop size-[12%] text-primary" />
             ) : (
               <LockKeyhole className="size-[12%] text-foreground/85" />
             )}
@@ -77,7 +80,7 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
 
           <section
             key={view}
-            className="page panel relative mx-auto w-full max-w-[27rem] rounded-2xl p-6 shadow-2xl shadow-black/40 sm:p-9"
+            className="rise panel relative mx-auto w-full max-w-[27rem] rounded-2xl p-6 shadow-2xl shadow-black/40 sm:p-9"
           >
             {view === "start" && <Start {...shared} onCreate={() => go(true)} />}
             {view === "create" && <Create {...shared} onBack={() => go(false)} />}
@@ -158,10 +161,10 @@ function Start({ session, action, onCreate }: ViewProps & { onCreate: () => void
       <Title>
         {t("hero1")}
         <br />
-        <span className="text-primary">{t("hero2")}</span>
+        <span className="unblur inline-block text-primary [animation-delay:250ms] [animation-duration:900ms]">{t("hero2")}</span>
       </Title>
       <p className="mt-4 leading-relaxed text-pretty text-foreground/75">{t("heroText")}</p>
-      <div className="mt-8 space-y-3">
+      <div className="stagger mt-8 space-y-3">
         <Primary onClick={onCreate}>
           <FilePlus2 /> {t("createVault")}
         </Primary>
@@ -215,7 +218,7 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
         <ArrowLeft className="size-4" /> {t("back")}
       </button>
       <Title>{t("chooseMaster")}</Title>
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
+      <form onSubmit={submit} className="stagger mt-6 flex flex-col gap-4">
         <div className="space-y-2">
           <Label htmlFor="master">{t("masterPassword")}</Label>
           <PasswordInput id="master" autoFocus className="h-12 rounded-xl" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -237,7 +240,7 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
           {rules.map(([ok, label]) => (
             <li key={label} className={cn("flex items-center gap-1.5 transition-colors", ok ? "text-good" : "text-muted-foreground")}>
               <span className={cn("grid size-4 place-items-center rounded-full border transition-colors", ok && "border-transparent bg-good/25")}>
-                {ok && <Check className="size-2.5" strokeWidth={4} />}
+                {ok && <Check className="draw size-2.5" strokeWidth={4} />}
               </span>
               {label}
             </li>
@@ -287,7 +290,7 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
         <LockKeyhole className="size-3.5 shrink-0 text-primary" />
         <span className="truncate">{state.fileName}</span>
       </p>
-      <form className="mt-7 flex flex-col gap-4" onSubmit={submit}>
+      <form className="stagger mt-7 flex flex-col gap-4" onSubmit={submit}>
         <div className="space-y-2">
           <Label htmlFor="unlock">{t("masterPassword")}</Label>
           <PasswordInput

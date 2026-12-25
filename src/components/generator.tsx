@@ -1,5 +1,6 @@
-import { Copy, RefreshCw } from "lucide-react"
+import { RefreshCw } from "lucide-react"
 import { useState } from "react"
+import { CopyButton } from "@/components/copy-button"
 import { Hero, PageHeader } from "@/components/hero"
 import { StrengthMeter } from "@/components/password-input"
 import { Button } from "@/components/ui/button"
@@ -7,7 +8,6 @@ import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { t, type Key } from "@/lib/i18n"
-import { copy } from "@/lib/clipboard"
 import { defaultGenerator, generatePassword, strength, type GeneratorOptions } from "@/lib/password"
 import { cn } from "@/lib/utils"
 
@@ -28,26 +28,26 @@ export function Generator({ onUse, autoClear }: { onUse?: (password: string) => 
     setPassword(generatePassword(next))
   }
   const letters = [...password].map((c, i) => (
-    <span key={i} className={/\d/.test(c) ? (onUse ? "text-primary" : "text-[#ffd0a8]") : /[a-z]/i.test(c) ? "" : onUse ? "text-[#ffa3c4]" : "text-[#ffa3c4]"}>
+    <span key={`${i}${password}`} style={{ animationDelay: `${Math.min(i, 40) * 14}ms` }} className={cn("unblur inline-block", /\d/.test(c) ? (onUse ? "text-primary" : "text-[#ffd0a8]") : /[a-z]/i.test(c) ? "" : onUse ? "text-[#ffa3c4]" : "text-[#ffa3c4]")}>
       {c}
     </span>
   ))
   if (!onUse)
     return (
-      <div className="mx-auto max-w-5xl page space-y-4 p-4 sm:p-6">
+      <div className="mx-auto max-w-5xl stagger space-y-4 p-4 sm:p-6">
         <PageHeader title={t("genTitle")} />
         <Hero>
           <output data-testid="generated" className="flex min-h-32 items-center font-mono text-[clamp(1.5rem,4.2vw,2.9rem)] leading-tight break-all">
             <span>{letters}</span>
           </output>
           <div className="mt-6 flex flex-wrap items-center gap-2">
-            <Button size="lg" onClick={() => copy(password, t("password"), autoClear)}>
-              <Copy /> {t("copy")}
-            </Button>
+            <CopyButton size="lg" value={password} label={t("password")} autoClear={autoClear}>
+              {t("copy")}
+            </CopyButton>
             <Button size="lg" variant="secondary" onClick={() => update({})}>
               <RefreshCw /> {t("another")}
             </Button>
-            <span className="ml-auto text-sm text-foreground/85">{t("bits", { n: strength(password).bits })}</span>
+            <span className="ml-auto text-sm text-foreground/85 tabular-nums">{t("bits", { n: strength(password).bits })}</span>
           </div>
         </Hero>
         <section className="panel rounded-2xl p-5 sm:p-7">

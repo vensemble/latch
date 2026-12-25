@@ -10,6 +10,7 @@ import { ItemDetail } from "@/components/item-detail"
 import { ItemDialog } from "@/components/item-dialog"
 import { ItemIcon } from "@/components/item-icon"
 import { Logo } from "@/components/logo"
+import { NavPill } from "@/components/nav-pill"
 import { Overview } from "@/components/overview"
 import { Settings } from "@/components/settings"
 import { makeTag, TagDialog, TagDot } from "@/components/tags"
@@ -85,8 +86,8 @@ const Row = memo(function Row({ item, tags, active, onSelect }: { item: Item; ta
         onClick={() => onSelect(item.id)}
         aria-current={active || undefined}
         className={cn(
-          "flex h-16 w-full items-center gap-3 rounded-xl px-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          active ? "bg-accent" : "hover:bg-accent/50",
+          "flex h-16 w-full items-center gap-3 rounded-xl px-2.5 text-left transition-[translate,background-color] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          active ? "bg-accent" : "hover:translate-x-0.5 hover:bg-accent/50",
         )}
       >
         <ItemIcon item={item} />
@@ -96,7 +97,7 @@ const Row = memo(function Row({ item, tags, active, onSelect }: { item: Item; ta
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {tags.filter((tag) => item.tags.includes(tag.id)).slice(0, 4).map((tag) => <TagDot key={tag.id} tag={tag} className="size-2" />)}
-          {item.favorite && <Star className="ml-0.5 size-3.5 fill-primary text-primary" aria-label={t("favorite")} />}
+          {item.favorite && <Star className="pop ml-0.5 size-3.5 fill-primary text-primary" aria-label={t("favorite")} />}
         </span>
       </button>
     </li>
@@ -160,6 +161,15 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
   useEffect(() => {
     if (list) list.scrollTop = 0
   }, [list, view, typed, sort, show])
+  useEffect(() => {
+    if (!list) return
+    list.dataset.fresh = ""
+    const timer = setTimeout(() => delete list.dataset.fresh, 800)
+    return () => {
+      clearTimeout(timer)
+      delete list.dataset.fresh
+    }
+  }, [list, view, sort, show])
   const current = source.find((i) => i.id === selected)
   const viewName = data.tags.find((tag) => view === `tag:${tag.id}`)?.name ?? t(NAV.find((n) => n.id === view)?.label ?? "allItems")
   const autoClear = data.settings.clearClipboard
@@ -210,19 +220,20 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           <Logo />
           <span className="font-semibold">Latch</span>
         </div>
-        <nav aria-label="Main" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
+        <nav aria-label="Main" className="relative min-h-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
+          <NavPill />
           {NAV.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => open(id)}
               aria-current={view === id ? "page" : undefined}
               className={cn(
-                "relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                view === id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                view === id ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                 id === "generator" && "mt-5",
               )}
             >
-              <Icon className={cn("relative size-4", view === id && "text-primary")} />
+              <Icon className={cn("relative size-4 transition-[color,scale] duration-300 group-hover:scale-115", view === id && "scale-115 text-primary")} />
               <span className="relative flex-1 text-left">{t(label)}</span>
               {!TOOLS.has(id) && (
                 <span className="relative font-mono text-xs text-muted-foreground">{counts.get(id) ?? 0}</span>
@@ -238,13 +249,13 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           {data.tags.map((tag) => {
             const id: View = `tag:${tag.id}`
             return (
-              <div key={tag.id} className={cn("group flex items-center rounded-xl", view === id ? "bg-accent" : "hover:bg-accent/40")}>
+              <div key={tag.id} className={cn("group relative flex items-center rounded-xl transition-colors", view !== id && "hover:bg-accent/40")}>
                 <button
                   onClick={() => open(id)}
                   aria-current={view === id ? "page" : undefined}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <TagDot tag={tag} className="mx-[3px]" />
+                  <TagDot tag={tag} className="mx-[3px] transition-transform duration-300 group-hover:scale-130" />
                   <span className="flex-1 truncate text-left">{tag.name}</span>
                 </button>
                 <button
@@ -399,14 +410,14 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                   </AlertDialog>
                 </div>
               )}
-              <ul ref={setList} className="flex-1 overflow-y-auto px-2 pb-4">
+              <ul ref={setList} className="rows flex-1 overflow-y-auto px-2 pb-4">
                 <li aria-hidden="true" style={{ height: rows.before }} />
                 {items.slice(rows.first, rows.last).map((item) => (
                   <Row key={item.id} item={item} tags={data.tags} active={selected === item.id} onSelect={setSelected} />
                 ))}
                 <li aria-hidden="true" style={{ height: rows.after }} />
                 {!items.length && (
-                  <li className="px-3 py-12 text-center text-sm leading-relaxed text-muted-foreground">
+                  <li className="rise px-3 py-12 text-center text-sm leading-relaxed text-muted-foreground">
                     {query || show !== "all" ? t("nothingFound") : t(EMPTY[view] ?? "emptyTag")}
                     {!query && show === "all" && view !== "favorite" && !inTrash && (
                       <div className="mt-4 flex flex-col items-center gap-2">
@@ -460,7 +471,14 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
         )}
       </div>
 
-      <nav aria-label="Main" className="flex border-t bg-card/80 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden">
+      <nav aria-label="Main" className="relative flex border-t bg-card/80 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl md:hidden">
+        <span
+          aria-hidden="true"
+          className="absolute top-0 left-2 h-0.5 w-[calc((100%-1rem)/5)] transition-transform duration-300 ease-out"
+          style={{ transform: `translateX(${Math.max(TABS.findIndex((tab) => tab.id === view), TOOLS.has(view) ? 0 : 1) * 100}%)` }}
+        >
+          <span className="mx-auto block h-full w-8 rounded-full bg-primary" />
+        </span>
         {TABS.map(({ id, label }) => {
           const Icon = NAV.find((n) => n.id === id)!.icon
           const active = view === id || (id === "all" && !TOOLS.has(view))
@@ -471,7 +489,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
               aria-current={active ? "page" : undefined}
               className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px]", active ? "text-primary" : "text-muted-foreground")}
             >
-              <Icon className="size-5" />
+              <Icon className={cn("size-5 transition-transform duration-300", active && "scale-110")} />
               <span className="max-w-full truncate">{t(label)}</span>
             </button>
           )
@@ -526,7 +544,7 @@ function SaveStatus({ state }: { state: SessionState }) {
         {state.fileName}
       </div>
       <div className={cn("mt-1 flex items-center gap-1.5", state.dirty ? "text-warn" : "text-muted-foreground")}>
-        {state.dirty ? <RefreshCw className="size-3" /> : <Check className="text-good size-3" />}
+        {state.dirty ? <RefreshCw className="size-3" /> : <Check className="draw text-good size-3" />}
         {text}
       </div>
     </div>
@@ -545,7 +563,7 @@ function SaveBanner({ session, state }: { session: VaultSession; state: SessionS
   }
   if (!state.problem && !(state.manual && state.dirty)) return null
   return (
-    <div role="alert" className="bg-warn/10 text-warn flex flex-wrap items-center gap-3 border border-warn/20 px-4 py-3 text-sm md:rounded-xl">
+    <div role="alert" className="rise bg-warn/10 text-warn flex flex-wrap items-center gap-3 border border-warn/20 px-4 py-3 text-sm md:rounded-xl">
       <TriangleAlert className="size-4 shrink-0" />
       <span className="min-w-52 flex-1">
         {t(state.problem ? PROBLEMS[state.problem] : "probManual")}

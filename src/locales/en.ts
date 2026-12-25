@@ -347,6 +347,8 @@ export default {
   noUpdate: "Nothing new in this file",
   filterActive: "Filtered: {name}",
   errUndo: "The vault has changed since the import, so it can't be undone",
+  appearance: "Appearance",
+  animations: "Animations",
   errShort: {"one":"Use at least {count} character","other":"Use at least {count} characters"},
   problemsText: {"one":"{n}% are strong and unique. {count} is weak or used more than once.","other":"{n}% are strong and unique. {count} are weak or used more than once."},
 }

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 /** The one emphasised surface of a page. */
 export const Hero = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <section className={cn("dawn rounded-2xl p-6 sm:p-8", className)}>{children}</section>
+  <section className={cn("dawn lift rounded-2xl p-6 sm:p-8", className)}>{children}</section>
 )
 
 export const HeroTitle = ({ children }: { children: ReactNode }) => (

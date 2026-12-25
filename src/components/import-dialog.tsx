@@ -62,6 +62,15 @@ export function ImportDialog({ session, data, source, onClose }: { session: Vaul
     })
   }, [action, csv, other, session, source])
 
+  // Closing the dialog, or auto-lock closing it, must not leave the other vault open or waiting for a code.
+  useEffect(
+    () => () => {
+      other.cancelSecond()
+      void other.lock()
+    },
+    [other],
+  )
+
   // Opened through a session of its own, so every kind of vault file works, two-step ones included.
   const afterStep = () => {
     const state = other.getState()

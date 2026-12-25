@@ -76,7 +76,12 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
           <DialogDescription className="sr-only">{t(draft.type)}</DialogDescription>
         </DialogHeader>
         {isNew && (
-          <div role="group" aria-label={t("newItem")} className="grid grid-cols-3 gap-1 rounded-xl bg-background/60 p-1">
+          <div role="group" aria-label={t("newItem")} className="relative grid grid-cols-3 rounded-xl bg-background/60 p-1">
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-accent transition-transform duration-300 ease-out"
+              style={{ transform: `translateX(${TYPES.findIndex(([type]) => type === draft.type) * 100}%)` }}
+            />
             {TYPES.map(([type, Icon]) => (
               <button
                 key={type}
@@ -84,8 +89,8 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
                 aria-pressed={draft.type === type}
                 onClick={() => draft.type !== type && switchType(type)}
                 className={cn(
-                  "flex items-center justify-center gap-2 rounded-xl py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  draft.type === type ? "bg-accent font-medium shadow" : "text-muted-foreground hover:text-foreground",
+                  "relative flex items-center justify-center gap-2 rounded-xl py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  draft.type === type ? "font-medium" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <Icon className={cn("size-4", draft.type === type && "text-primary")} /> {t(type)}
@@ -93,7 +98,7 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
             ))}
           </div>
         )}
-        <form onSubmit={submit} className="space-y-4">
+        <form key={draft.type} onSubmit={submit} className="stagger space-y-4">
           {draft.type === "card" && <CardArt card={draft} revealed flipped={flipped} className="mx-auto max-w-80" />}
           <Field id="f-title" label={t("title")}>
             <Input {...bind("title")} required autoFocus key={draft.type} />

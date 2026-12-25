@@ -19,6 +19,7 @@ You choose the folder. You hold the only key.
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-ff9468?labelColor=17141b&logo=tailwindcss&logoColor=ff9468)
 ![AES-256-GCM](https://img.shields.io/badge/encryption-AES--256--GCM-dd6a86?labelColor=17141b)
 ![Argon2id](https://img.shields.io/badge/key_derivation-Argon2id-dd6a86?labelColor=17141b)
+[![License: MIT](https://img.shields.io/badge/license-MIT-7fd1a5?labelColor=17141b)](LICENSE)
 ![Independent audit: none yet](https://img.shields.io/badge/independent_audit-none_yet-8a8290?labelColor=17141b)
 
 [About](#about) · [Features](#features) · [Screenshots](#screenshots) · [Security](#security) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq)
@@ -100,7 +101,7 @@ Most password managers ask you to trust a company's servers with your vault. Lat
 
 - **English and Ukrainian** interface
 - **Layouts for phone, tablet and desktop**
-- **Calm interface**: short fades, and none of them if your system asks for reduced motion
+- **Gentle motion**: sections glide in, the lock lights up ring by ring and copied values get a check mark. Switch it off in the settings, or let your system's reduced motion setting do it
 
 ## Screenshots
 
@@ -231,8 +232,9 @@ Both methods come with a recovery code. Without a server, a 6-digit code can't a
 
 - **Content Security Policy:** `connect-src 'none'` blocks requests from the page's code. Inline scripts, `eval` and code from other sites are blocked as well.
 - **Trusted Types** keep text from turning into markup or code, in browsers that support them.
+- **Clean hand-offs.** Closing an import wipes the opened file from the session, and a slow backup drive can't delay locking.
 - **Strict parsing** rebuilds vaults and imports field by field. Only `http` and `https` links can be opened.
-- **Minimal browser storage:** links to your file and backup folder, your language and a count of wrong guesses. Never the contents of the vault.
+- **Minimal browser storage:** links to your file and backup folder, your language, the animation switch and a count of wrong guesses. Never the contents of the vault.
 - **SQL injection and CSRF have no target,** because there is no database, server or cookie.
 
 ### Backups, export and import
@@ -256,7 +258,7 @@ Latch can't protect you from:
 - **A leaked master password.** It can't be changed, so you would need a new vault, and new passwords for the accounts in the old one.
 - **Losing your way in.** Without the master password, or without both the passkey and its recovery code, the vault can't be opened by anyone.
 - **A compromised computer.** Malware, keyloggers and malicious extensions can read a vault while it is open.
-- **A compromised host.** Whoever controls this repository or its GitHub Pages site controls the code you run.
+- **A compromised host.** Whoever controls this repository or its GitHub Pages site controls the code you run. Other sites published by the same GitHub account share the web address, and with it the browser storage listed above.
 - **Traces outside the vault.** Windows clipboard history may keep copied passwords, and JavaScript can't reliably erase text from memory.
 - **An old copy put in place of the vault.** It is a valid file, so Latch can't tell. Copies made before two-step sign-in was turned on open without it.
 
@@ -350,6 +352,8 @@ There are **no environment variables, API keys or secrets** to set up. The app's
 | Clear the clipboard after 30 seconds | On or off | On |
 | Two-step sign-in | Off, authenticator app or passkey | Off |
 
+Language and animations are kept in the browser instead, because they apply before a vault is open.
+
 For developers:
 
 | File | What it controls |
@@ -437,6 +441,7 @@ latch/
 │   │   └── core.test.ts  Unit tests
 │   ├── locales/          English and Ukrainian texts
 │   └── App.tsx           Chooses between checks, lock screen and vault
+├── LICENSE               MIT
 ├── SECURITY.md           Threat model and reporting
 └── vite.config.ts        Build and security policy
 ```
@@ -454,8 +459,8 @@ Only the rows on screen are drawn, and key derivation runs in a separate worker,
 
 | Action | Time |
 | --- | --- |
-| Open the full list | 17 ms |
-| Search | 9 ms |
+| Open the full list | 19 ms |
+| Search | 16 ms |
 | Unlock | 1.3 s |
 
 <sub>One run of a local production build in headless Chromium on a Windows 11 PC. Your numbers will differ. Unlocking is slow on purpose.</sub>
@@ -565,11 +570,11 @@ For a pull request:
 2. Fork the repository and create a branch.
 3. Keep code and texts in English, and add interface texts to both files in [`src/locales`](src/locales).
 4. Add a test when you change encryption, saving, import or export.
-5. Run `npm test` and `npm run build`, then open the pull request and describe what changed and why.
+5. Run `npm test` and `npm run build`, then open the pull request and describe what changed and why. Contributions are accepted under the MIT License.
 
 ## License
 
-This repository has **no license file yet**, so default copyright applies. You can read the code and fork it on GitHub, but ask the author before reusing it elsewhere.
+Latch is open source under the [MIT License](LICENSE). You can use, change and share it, including commercially, as long as you keep the copyright notice. It comes without any warranty. Bundled libraries and fonts keep their own licenses.
 
 ## Support
 

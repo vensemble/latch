@@ -19,7 +19,7 @@ export function ItemHistory({ item, onRestore }: { item: Item; onRestore?: (was:
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-2xl px-5 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span className="flex-1 font-medium">{t("history")}</span>
         <span className="text-sm text-muted-foreground tabular-nums">{item.history.length}</span>
-        <ChevronDown className="size-4 text-muted-foreground group-open:-scale-y-100" />
+        <ChevronDown className="size-4 text-muted-foreground transition-transform duration-300 group-open:-scale-y-100" />
       </summary>
       <ol className="divide-y border-t px-5">
         {item.history.map((change, i) => (
@@ -50,7 +50,7 @@ function Entry({ item, change, onRestore }: { item: Item; change: Change; onRest
         )}
       </div>
       {shown && (
-        <dl className="mt-3 space-y-2 rounded-xl bg-background/50 p-3 text-sm">
+        <dl className="unblur mt-3 space-y-2 rounded-xl bg-background/50 p-3 text-sm">
           {fields.map((f) => (
             <div key={f}>
               <dt className="text-xs text-muted-foreground">{label(f)}</dt>

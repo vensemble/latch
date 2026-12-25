@@ -22,7 +22,7 @@ export function PasswordInput({ className, ...props }: ComponentProps<"input">) 
         aria-label={shown ? t("hidePassword") : t("showPassword")}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md outline-none focus-visible:ring-2"
       >
-        {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        {shown ? <EyeOff className="pop size-4" /> : <Eye className="pop size-4" />}
       </button>
     </div>
   )
@@ -36,7 +36,12 @@ export function StrengthMeter({ password }: { password: string }) {
     <div className="flex items-center gap-3">
       <div className="flex flex-1 gap-1" aria-hidden="true">
         {COLORS.map((_, i) => (
-          <span key={i} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", password && i <= score ? COLORS[score] : "bg-secondary")} />
+          <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-secondary">
+            <span
+              className={cn("block size-full origin-left rounded-full transition-[transform,background-color] duration-300 ease-out", COLORS[score], !(password && i <= score) && "scale-x-0")}
+              style={{ transitionDelay: `${i * 40}ms` }}
+            />
+          </span>
         ))}
       </div>
       <span className="text-muted-foreground w-28 text-right text-xs">{password ? t(STRENGTH_LABELS[score]) : t("strength")}</span>

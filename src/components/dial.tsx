@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 const RADII = [70, 96, 122, 148, 174]
 const GAP = 26
 
-/** The lock emblem, used as a five-step gauge: rings light up from the inside as `progress` grows. Nothing moves. */
+/** The lock emblem, used as a five-step gauge: rings light up from the inside as `progress` grows. They appear one by one. */
 export function Dial({ progress, className, children }: { progress: number; className?: string; children?: ReactNode }) {
   const id = useId()
   return (
@@ -24,14 +24,14 @@ export function Dial({ progress, className, children }: { progress: number; clas
             strokeDasharray: `${c - GAP} ${GAP}`, strokeDashoffset: -GAP / 2, transform: "rotate(-90 200 200)",
           }
           return (
-            <g key={r}>
+            <g key={r} className="ring-in" style={{ animationDelay: `${i * 80}ms` }}>
               <circle {...ring} stroke="#ffffff" strokeOpacity="0.085" />
-              <circle {...ring} stroke={`url(#${id})`} className="transition-opacity duration-300" opacity={i < progress ? 1 - i * 0.11 : 0} />
+              <circle {...ring} stroke={`url(#${id})`} className="transition-opacity duration-500" style={{ transitionDelay: `${i * 60}ms` }} opacity={i < progress ? 1 - i * 0.11 : 0} />
             </g>
           )
         })}
       </svg>
-      <div className="absolute inset-0 grid place-items-center">{children}</div>
+      <div className="rise absolute inset-0 grid place-items-center [animation-delay:200ms]">{children}</div>
     </div>
   )
 }

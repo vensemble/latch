@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch"
 import { KEEP, type Backup } from "@/lib/backup"
 import { canUseDisk, fileBytes, isAbort, readBytes } from "@/lib/file"
 import { getLang, t } from "@/lib/i18n"
+import { setMotion, useMotion } from "@/lib/motion"
 import type { SessionState, VaultSession } from "@/lib/session"
 import type { Settings as Prefs, VaultData } from "@/lib/vault"
 
@@ -34,6 +35,7 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
   const file = useRef<HTMLInputElement>(null)
   const [exporting, setExporting] = useState(false)
   const [source, setSource] = useState<ImportSource | null>(null)
+  const motion = useMotion()
   const prefs = data.settings
   const setPrefs = (patch: Partial<Prefs>) => session.mutate((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
 
@@ -55,12 +57,10 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
   )
 
   return (
-    <div className="page mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-      <PageHeader title={t("settings")} text={`${state.fileName}, ${t("itemsCount", { count: data.items.length })}`}>
-        <LangSwitch />
-      </PageHeader>
+    <div className="stagger mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+      <PageHeader title={t("settings")} text={`${state.fileName}, ${t("itemsCount", { count: data.items.length })}`} />
       <TwoStep session={session} state={state} />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="stagger grid gap-4 lg:grid-cols-2">
         {canUseDisk && <Backups session={session} state={state} attempt={attempt} onRestore={setSource} />}
 
         <Panel title={t("transfer")} text={t("transferText")}>
@@ -131,7 +131,20 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
           </div>
         </Panel>
 
-        <section className="panel flex gap-4 rounded-2xl p-5 sm:p-6 lg:col-span-2">
+        <Panel title={t("appearance")}>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-sm">{t("language")}</span>
+            <LangSwitch />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="motion" className="leading-snug font-normal">
+              {t("animations")}
+            </Label>
+            <Switch id="motion" checked={motion} onCheckedChange={setMotion} />
+          </div>
+        </Panel>
+
+        <section className="panel flex gap-4 rounded-2xl p-5 sm:p-6">
           <LockKeyhole className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
           <div>
             <h2 className="font-medium">{t("masterPassword")}</h2>

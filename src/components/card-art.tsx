@@ -58,7 +58,7 @@ export function CardArt({ card, revealed = false, flipped = false, className }: 
   className?: string
 }) {
   const brand = detectBrand(card.number)
-  const look = cn("absolute inset-0 overflow-hidden rounded-2xl bg-linear-135 text-white transition-opacity duration-200", LOOK[brand ?? "other"])
+  const look = cn("absolute inset-0 overflow-hidden rounded-2xl bg-linear-135 text-white transition-opacity duration-300 shine", LOOK[brand ?? "other"])
   const last = card.number.replace(/\D/g, "").slice(-4)
   const number = revealed ? formatNumber(card.number) : brand === "amex" ? `•••• •••••• •${last}` : `•••• •••• •••• ${last || "••••"}`
   return (

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 export function ErrorText({ children }: { children: string }) {
   if (!children) return null
   return (
-    <p role="alert" className="page flex gap-2 rounded-xl bg-destructive/15 px-3.5 py-2.5 text-sm text-[#ffb3bd]">
+    <p role="alert" className="nudge flex gap-2 rounded-xl bg-destructive/15 px-3.5 py-2.5 text-sm text-[#ffb3bd]">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       {children}
     </p>
@@ -43,7 +43,7 @@ export function CodeInput({ value, onChange, id, autoFocus }: { value: string; o
               i === Math.min(value.length, 5) && "group-focus-within:border-primary group-focus-within:ring-3 group-focus-within:ring-primary/30",
             )}
           >
-            {value[i]}
+            {value[i] && <span className="pop">{value[i]}</span>}
           </span>
         ))}
       </div>
@@ -85,7 +85,7 @@ export function ProofForm({ method, action, submitLabel, onProve, onTyping }: {
   }
   const ready = recovery ? cleanBase32(code).length === 32 : method === "passkey" || code.length === 6
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} className="stagger space-y-4">
       {recovery ? (
         <div className="space-y-2">
           <Label htmlFor="recovery">{t("recoveryLabel")}</Label>

@@ -19,15 +19,16 @@ async function clear() {
 
 export const clearClipboardNow = clear
 
-export async function copy(value: string, label: string, autoClear: boolean) {
+export async function copy(value: string, label: string, autoClear: boolean): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(value)
   } catch {
     toast.error(t("errClipboard"))
-    return
+    return false
   }
   clearTimeout(timer)
   pending = autoClear
   if (autoClear) timer = setTimeout(() => void clear(), CLEAR_AFTER)
   toast.success(t("copied", { label }), { description: autoClear ? t("clipboardNote") : undefined })
+  return true
 }
