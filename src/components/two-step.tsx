@@ -1,7 +1,8 @@
-import { Copy, Download, Fingerprint, LoaderCircle, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
+import { Copy, Download, Fingerprint, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react"
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { encode } from "uqr"
+import { Busy } from "@/components/busy"
 import { CodeInput, ErrorText, ProofForm } from "@/components/proof-form"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -26,10 +27,10 @@ export function TwoStep({ session, state }: { session: VaultSession; state: Sess
   const [dialog, setDialog] = useState<SecondStep | "off" | null>(null)
   const active = METHODS.find((m) => m.id === state.method)
   return (
-    <section className="panel rounded-[2rem] p-5 sm:p-7">
+    <section className="panel rounded-2xl p-5 sm:p-7">
       <div className="flex items-start gap-4">
         <div className="flex-1">
-          <h2 className="font-display text-lg font-medium">{t("twoStep")}</h2>
+          <h2 className="text-lg font-semibold">{t("twoStep")}</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t("twoStepText")}</p>
         </div>
         {active && (
@@ -40,9 +41,9 @@ export function TwoStep({ session, state }: { session: VaultSession; state: Sess
       </div>
       <div className={cn("mt-5 grid gap-3", !active && "md:grid-cols-2")}>
         {(active ? [active] : METHODS).map(({ id, icon: Icon, title, text, limit }) => (
-          <div key={id} className={cn("relative flex flex-col rounded-3xl border p-5", id === "passkey" ? "border-primary/30 bg-linear-145 from-primary/20 via-rose/10 to-transparent" : "bg-background/30")}>
+          <div key={id} className={cn("relative flex flex-col rounded-2xl border p-5", id === "passkey" ? "border-primary/30 bg-primary/5" : "bg-background/40")}>
             <div className="flex items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-2xl bg-foreground/10 text-primary">
+              <span className="grid size-11 place-items-center rounded-xl bg-foreground/10 text-primary">
                 <Icon className="size-5" />
               </span>
               {id === "passkey" && <span className="rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground">{t("strongest")}</span>}
@@ -71,9 +72,9 @@ export function TwoStep({ session, state }: { session: VaultSession; state: Sess
 function Shell({ title, text, onClose, children }: { title: string; text: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[94dvh] overflow-y-auto rounded-[1.75rem] bg-card sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[94dvh] overflow-y-auto rounded-2xl bg-card sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
-          <DialogTitle className="font-display font-medium">{title}</DialogTitle>
+          <DialogTitle className="font-semibold">{title}</DialogTitle>
           <DialogDescription className="leading-relaxed">{text}</DialogDescription>
         </DialogHeader>
         {children}
@@ -106,7 +107,7 @@ function QrCode({ text }: { text: string }) {
     return { size, path: data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("") }
   }, [text])
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR" shapeRendering="crispEdges" className="mx-auto w-52 rounded-3xl bg-white">
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR" shapeRendering="crispEdges" className="mx-auto w-52 rounded-2xl bg-white">
       <path d={path} fill="#1b1026" />
     </svg>
   )
@@ -138,7 +139,7 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
   if (step === "recovery")
     return (
       <Shell title={t("recoveryTitle")} text={t("recoveryText")} onClose={onClose}>
-        <div data-testid="recovery-code" className="grid grid-cols-4 gap-x-2 gap-y-3 rounded-2xl border border-primary/30 bg-linear-145 from-primary/20 to-rose/10 p-5 text-center font-mono text-lg">
+        <div data-testid="recovery-code" className="grid grid-cols-4 gap-x-2 gap-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5 text-center font-mono text-lg">
           {recovery.split("-").map((part, i) => (
             <span key={i}>{part}</span>
           ))}
@@ -161,8 +162,8 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
           {t("recoverySaved")}
         </label>
         <ErrorText>{action.error}</ErrorText>
-        <Button size="lg" className="h-12 rounded-2xl" disabled={!saved || action.busy} onClick={finish}>
-          {action.busy && <LoaderCircle className="animate-spin" />} {t("turnOn")}
+        <Button size="lg" className="h-12 rounded-xl" disabled={!saved || action.busy} onClick={finish}>
+          {action.busy && <Busy />} {t("turnOn")}
         </Button>
       </Shell>
     )
@@ -170,13 +171,13 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
   if (method === "passkey")
     return (
       <Shell title={t("passkeyTitle")} text={t("createPasskeyText")} onClose={onClose}>
-        <div className="dawn grid h-40 place-items-center rounded-3xl">
+        <div className="dawn grid h-40 place-items-center rounded-2xl">
           <Fingerprint className="size-20" strokeWidth={1.2} />
         </div>
         <ErrorText>{action.error}</ErrorText>
         <Button
           size="lg"
-          className="h-12 rounded-2xl"
+          className="h-12 rounded-xl"
           disabled={action.busy}
           onClick={() =>
             action.run(async () => {
@@ -185,7 +186,7 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
             })
           }
         >
-          {action.busy ? <LoaderCircle className="animate-spin" /> : <Fingerprint />} {t("createPasskey")}
+          {action.busy ? <Busy /> : <Fingerprint />} {t("createPasskey")}
         </Button>
       </Shell>
     )

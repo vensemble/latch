@@ -1,5 +1,4 @@
 import { CloudOff, HardDrive, KeyRound, LockKeyhole, type LucideIcon } from "lucide-react"
-import { motion } from "motion/react"
 import { createPortal } from "react-dom"
 import { CheckList } from "@/components/check-list"
 import { Dial } from "@/components/dial"
@@ -31,21 +30,17 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
     [KeyRound, t("factKey"), t("factKeyText")],
   ]
   return (
-    <motion.div
+    <div
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="sealing-title"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="dusk fixed inset-0 z-50 overflow-y-auto"
+      className="page dusk fixed inset-0 z-50 overflow-y-auto"
     >
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center px-6 py-10">
-        <motion.div layout transition={{ duration: 0.5 }} className={done ? "w-40" : "w-64 sm:w-72"}>
-          <Dial progress={at + (done ? 1 : 0)} busy={!done}>
-            <LockKeyhole className={done ? "size-7 text-primary" : "size-10 text-muted-foreground"} />
-          </Dial>
-        </motion.div>
-        <h1 id="sealing-title" role="status" className="mt-7 text-center font-display text-2xl leading-tight font-medium tracking-tight">
+        <Dial progress={at + (done ? 1 : 0)} className="w-40">
+          <LockKeyhole className={done ? "size-7 text-primary" : "size-7 text-muted-foreground"} />
+        </Dial>
+        <h1 id="sealing-title" role="status" className="mt-7 text-center text-2xl leading-tight font-semibold tracking-tight">
           {done ? t("sealed") : t("sealing")}
         </h1>
         {!done ? (
@@ -56,13 +51,10 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
         ) : (
           <>
             <ul className="mt-7 w-full space-y-3">
-              {facts.map(([Icon, title, text], i) => (
-                <motion.li
+              {facts.map(([Icon, title, text]) => (
+                <li
                   key={title}
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.35 + i * 0.28, type: "spring", stiffness: 160, damping: 20 }}
-                  className="panel flex gap-4 rounded-2xl p-4"
+                  className="page panel flex gap-4 rounded-xl p-4"
                 >
                   <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
                     <Icon className="size-5" />
@@ -71,18 +63,18 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
                     <span className="block font-medium">{title}</span>
                     <span className="mt-0.5 block text-sm leading-relaxed text-muted-foreground">{text}</span>
                   </span>
-                </motion.li>
+                </li>
               ))}
             </ul>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3 }} className="mt-7 w-full">
+            <div className="mt-7 w-full">
               <Button autoFocus size="lg" className="h-12 w-full" onClick={onOpen}>
                 {t("openMyVault")}
               </Button>
-            </motion.div>
+            </div>
           </>
         )}
       </div>
-    </motion.div>
+    </div>
   )
 }
 

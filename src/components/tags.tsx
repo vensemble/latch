@@ -106,7 +106,7 @@ export function TagDialog({ tag, isNew, onSave, onDelete, onClose }: {
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="rounded-3xl bg-card sm:max-w-sm">
+      <DialogContent className="rounded-2xl bg-card sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t(isNew ? "newTag" : "editTag")}</DialogTitle>
           <DialogDescription>{t(isNew ? "tagsEmpty" : "tagDeleteNote")}</DialogDescription>

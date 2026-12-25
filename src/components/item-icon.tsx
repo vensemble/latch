@@ -14,11 +14,10 @@ export function ItemIcon({ item, className }: { item: Item; className?: string }
   return (
     <span
       aria-hidden={brand ? undefined : true}
-      className={cn("grid size-11 shrink-0 place-items-center rounded-[28%] font-display font-medium shadow-lg shadow-black/25", className)}
+      className={cn("grid size-11 shrink-0 place-items-center rounded-[28%] font-semibold", className)}
       style={{
-        background: `linear-gradient(150deg, oklch(0.52 0.12 ${hue}), oklch(0.3 0.08 ${hue + 25}))`,
-        boxShadow: "inset 0 1px 0 #ffffff33",
-        color: `oklch(0.96 0.03 ${hue})`,
+        background: `oklch(0.31 0.055 ${hue})`,
+        color: `oklch(0.88 0.075 ${hue})`,
       }}
     >
       {brand ? (

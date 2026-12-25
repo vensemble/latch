@@ -31,7 +31,7 @@ const cspPlugin: Plugin = {
   ],
 }
 
-// Fetch the vault code and the two main fonts right away instead of discovering them one by one.
+// Fetch the vault code and the main font right away instead of discovering them one by one.
 const preloadPlugin: Plugin = {
   name: "preload",
   apply: "build",
@@ -40,7 +40,7 @@ const preloadPlugin: Plugin = {
     handler: (_, { bundle }) =>
       Object.keys(bundle ?? {}).flatMap((file) => {
         const attrs = { href: `./${file}`, crossorigin: true }
-        if (/(geist|unbounded)-latin-wght.*woff2$/.test(file)) return [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", ...attrs }, injectTo: "head" as const }]
+        if (/geist-latin-wght.*woff2$/.test(file)) return [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", ...attrs }, injectTo: "head" as const }]
         if (/vault-screen.*js$/.test(file)) return [{ tag: "link", attrs: { rel: "modulepreload", ...attrs }, injectTo: "head" as const }]
         return []
       }),

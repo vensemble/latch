@@ -74,11 +74,19 @@ export function masterProblem(pw: string): string | null {
 
 const YEAR = 365 * 24 * 3600 * 1000
 
+// Items are replaced, never edited in place, so a score stays valid for as long as its item exists.
+const scores = new WeakMap<LoginItem, number>()
+function scoreOf(login: LoginItem): number {
+  let score = scores.get(login)
+  if (score === undefined) scores.set(login, (score = strength(login.password).score))
+  return score
+}
+
 export function audit(items: Item[], now = Date.now()) {
   const logins = items.filter((i): i is LoginItem => i.type === "login" && i.password !== "")
   const counts = new Map<string, number>()
   for (const l of logins) counts.set(l.password, (counts.get(l.password) ?? 0) + 1)
-  const weak = logins.filter((l) => strength(l.password).score <= 1)
+  const weak = logins.filter((l) => scoreOf(l) <= 1)
   const reused = logins.filter((l) => counts.get(l.password)! > 1)
   const old = logins.filter((l) => now - l.passwordChangedAt > YEAR)
   const bad = new Set([...weak, ...reused].map((l) => l.id)).size

@@ -1,11 +1,9 @@
 import {
-  Check, CreditCard, House, Download, KeyRound, Layers, LockKeyhole, Pencil, Plus, RefreshCw, Search, Settings as Cog,
-  ShieldCheck, Sparkles, Star, StickyNote, TriangleAlert, type LucideIcon,
+  ArrowDownUp, Check, CreditCard, House, Download, KeyRound, Layers, LockKeyhole, Pencil, Plus, RefreshCw, Search, Settings as Cog,
+  ShieldCheck, Sparkles, Star, StickyNote, Trash2, TriangleAlert, X, type LucideIcon,
 } from "lucide-react"
-import { motion } from "motion/react"
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Dial } from "@/components/dial"
 import { Generator } from "@/components/generator"
 import { Health } from "@/components/health"
 import { ItemDetail } from "@/components/item-detail"
@@ -16,18 +14,26 @@ import { Overview } from "@/components/overview"
 import { Settings } from "@/components/settings"
 import { makeTag, TagDialog, TagDot } from "@/components/tags"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { useWindow } from "@/hooks/use-window"
 import { useAutoLock } from "@/hooks/use-auto-lock"
 import { clearClipboardNow } from "@/lib/clipboard"
 import { isAbort } from "@/lib/file"
 import { getLang, t, type Key } from "@/lib/i18n"
+import { audit } from "@/lib/password"
 import type { SessionState, VaultSession } from "@/lib/session"
 import { cn } from "@/lib/utils"
-import { matches, newItem, subtitle, type Item, type ItemType, type Tag, type VaultData } from "@/lib/vault"
+import { matches, newItem, recordChange, subtitle, TRASH_DAYS, type Item, type ItemType, type Tag, type VaultData } from "@/lib/vault"
 
-type View = "home" | "all" | "favorite" | ItemType | "generator" | "health" | "settings" | `tag:${string}`
+type View = "home" | "all" | "favorite" | ItemType | "trash" | "generator" | "health" | "settings" | `tag:${string}`
 
 const NAV: { id: View; label: Key; icon: LucideIcon }[] = [
   { id: "home", label: "overview", icon: House },
@@ -36,6 +42,7 @@ const NAV: { id: View; label: Key; icon: LucideIcon }[] = [
   { id: "login", label: "logins", icon: KeyRound },
   { id: "card", label: "cards", icon: CreditCard },
   { id: "note", label: "notes", icon: StickyNote },
+  { id: "trash", label: "trash", icon: Trash2 },
   { id: "generator", label: "generator", icon: Sparkles },
   { id: "health", label: "health", icon: ShieldCheck },
   { id: "settings", label: "settings", icon: Cog },
@@ -54,14 +61,19 @@ const ADD: { type: ItemType; label: Key; icon: LucideIcon }[] = [
   { type: "card", label: "addCard", icon: CreditCard },
   { type: "note", label: "addNote", icon: StickyNote },
 ]
-const EMPTY: Partial<Record<View, Key>> = { all: "emptyAll", favorite: "emptyFavorites", login: "emptyLogin", card: "emptyCard", note: "emptyNote" }
+const EMPTY: Partial<Record<View, Key>> = { all: "emptyAll", favorite: "emptyFavorites", login: "emptyLogin", card: "emptyCard", note: "emptyNote", trash: "emptyTrash" }
+
+const SORTS = { name: "sortName", updatedAt: "sortUpdated", createdAt: "sortCreated" } as const satisfies Record<string, Key>
+type Sort = keyof typeof SORTS
+const SHOW = { all: "showAll", weak: "weak", reused: "reused", old: "old" } as const satisfies Record<string, Key>
+type Show = keyof typeof SHOW
 
 const tagOf = (view: View) => (view.startsWith("tag:") ? view.slice(4) : null)
 const isType = (view: View): view is ItemType => ADD.some((a) => a.type === view)
 function inView(item: Item, view: View) {
   const tag = tagOf(view)
   if (tag) return item.tags.includes(tag)
-  return view === "all" || (view === "favorite" ? item.favorite : item.type === view)
+  return view === "all" || view === "trash" || (view === "favorite" ? item.favorite : item.type === view)
 }
 
 /** Fixed row height lets the list skip everything that is off screen. */
@@ -73,8 +85,8 @@ const Row = memo(function Row({ item, tags, active, onSelect }: { item: Item; ta
         onClick={() => onSelect(item.id)}
         aria-current={active || undefined}
         className={cn(
-          "flex h-16 w-full items-center gap-3 rounded-2xl px-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          active ? "bg-linear-to-r from-primary/30 to-rose/15" : "hover:bg-accent/50",
+          "flex h-16 w-full items-center gap-3 rounded-xl px-2.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          active ? "bg-accent" : "hover:bg-accent/50",
         )}
       >
         <ItemIcon item={item} />
@@ -94,6 +106,8 @@ const Row = memo(function Row({ item, tags, active, onSelect }: { item: Item; ta
 export default function VaultScreen({ session, state, data }: { session: VaultSession; state: SessionState; data: VaultData }) {
   const [view, setView] = useState<View>("home")
   const [query, setQuery] = useState("")
+  const [sort, setSort] = useState<Sort>("name")
+  const [show, setShow] = useState<Show>("all")
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null)
   const [tagEdit, setTagEdit] = useState<{ tag: Tag; isNew: boolean } | null>(null)
@@ -101,6 +115,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
 
   const lock = useCallback(() => {
     void clearClipboardNow()
+    toast.dismiss() // Their Undo buttons hold unlocked items.
     void session.lock()
   }, [session])
   useAutoLock(data.settings.autoLockMinutes, data.settings.lockOnHide, lock)
@@ -117,13 +132,17 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  const inTrash = view === "trash"
+  const source = inTrash ? data.trash : data.items
   const lang = getLang()
   const sorted = useMemo(() => {
     const { compare } = new Intl.Collator(lang)
-    return [...data.items].sort((a, b) => Number(b.favorite) - Number(a.favorite) || compare(a.title, b.title))
-  }, [data.items, lang])
+    // Favourites lead only in the alphabetical list: by date, the date is what matters.
+    return [...source].sort((a, b) => (sort === "name" ? Number(b.favorite) - Number(a.favorite) || compare(a.title, b.title) : b[sort] - a[sort]))
+  }, [source, lang, sort])
+  const shown = useMemo(() => (show === "all" ? null : new Set<Item>(audit(source)[show])), [source, show])
   const typed = useDeferredValue(query)
-  const items = useMemo(() => sorted.filter((i) => inView(i, view) && matches(i, typed, data.tags)), [sorted, view, typed, data.tags])
+  const items = useMemo(() => sorted.filter((i) => inView(i, view) && (!shown || shown.has(i)) && matches(i, typed, data.tags)), [sorted, view, shown, typed, data.tags])
   const counts = useMemo(() => {
     const n = new Map<View, number>()
     const bump = (id: View) => n.set(id, (n.get(id) ?? 0) + 1)
@@ -133,14 +152,15 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
       if (i.favorite) bump("favorite")
       for (const tag of i.tags) bump(`tag:${tag}`)
     }
+    n.set("trash", data.trash.length)
     return n
-  }, [data.items])
+  }, [data.items, data.trash])
   const [list, setList] = useState<HTMLUListElement | null>(null)
   const rows = useWindow(list, items.length, ROW)
   useEffect(() => {
     if (list) list.scrollTop = 0
-  }, [list, view, typed])
-  const current = data.items.find((i) => i.id === selected)
+  }, [list, view, typed, sort, show])
+  const current = source.find((i) => i.id === selected)
   const viewName = data.tags.find((tag) => view === `tag:${tag.id}`)?.name ?? t(NAV.find((n) => n.id === view)?.label ?? "allItems")
   const autoClear = data.settings.clearClipboard
 
@@ -149,12 +169,24 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
       ...d,
       items: d.items.some((i) => i.id === item.id) ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item],
     }))
+  const toTrash = (item: Item) => {
+    session.mutate((d) => ({ ...d, items: d.items.filter((i) => i.id !== item.id), trash: [{ ...item, deletedAt: Date.now() }, ...d.trash] }))
+    setSelected(null)
+    toast(t("movedToTrash"), { action: { label: t("undo"), onClick: () => recover(item) } })
+  }
+  const recover = ({ deletedAt: _, ...item }: Item) =>
+    session.mutate((d) => ({ ...d, items: [...d.items.filter((i) => i.id !== item.id), item as Item], trash: d.trash.filter((i) => i.id !== item.id) }))
+  const erase = (item: Item) => {
+    session.mutate((d) => ({ ...d, trash: d.trash.filter((i) => i.id !== item.id) }))
+    setSelected(null)
+  }
   const open = (next: View) => {
     setView(next)
     setSelected(null)
   }
   const openItem = (id: string) => {
     setView("all")
+    setShow("all")
     setQuery("")
     setSelected(id)
   }
@@ -165,18 +197,18 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
   const newTag = () => setTagEdit({ tag: makeTag("", data.tags), isNew: true })
 
   return (
-    <div className="dusk flex h-dvh flex-col md:flex-row md:gap-3 md:p-3">
+    <div className="page dusk flex h-dvh flex-col md:flex-row md:gap-3 md:p-3">
       <header className="flex items-center gap-3 px-4 pt-4 pb-1 md:hidden">
         <Logo />
-        <span className="flex-1 font-display font-medium">Latch</span>
+        <span className="flex-1 font-semibold">Latch</span>
         <Button size="icon" variant="ghost" aria-label={t("lockVault")} onClick={lock}>
           <LockKeyhole />
         </Button>
       </header>
-      <aside className="panel hidden w-60 shrink-0 flex-col overflow-y-auto rounded-3xl p-3 md:flex">
+      <aside className="panel hidden w-60 shrink-0 flex-col overflow-y-auto rounded-2xl p-3 md:flex">
         <div className="flex items-center gap-3 px-3 pt-3 pb-6">
           <Logo />
-          <span className="font-display font-medium">Latch</span>
+          <span className="font-semibold">Latch</span>
         </div>
         <nav aria-label="Main" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
           {NAV.map(({ id, label, icon: Icon }) => (
@@ -186,17 +218,10 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
               aria-current={view === id ? "page" : undefined}
               className={cn(
                 "relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                view === id ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                view === id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
                 id === "generator" && "mt-5",
               )}
             >
-              {view === id && (
-                <motion.span
-                  layoutId="nav"
-                  className="absolute inset-0 rounded-xl border border-primary/25 bg-linear-to-r from-primary/25 to-rose/10"
-                  transition={{ type: "spring", duration: 0.45, bounce: 0.18 }}
-                />
-              )}
               <Icon className={cn("relative size-4", view === id && "text-primary")} />
               <span className="relative flex-1 text-left">{t(label)}</span>
               {!TOOLS.has(id) && (
@@ -234,7 +259,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
             )
           })}
         </nav>
-        <div className="mt-4 space-y-3 rounded-2xl bg-background/40 p-3">
+        <div className="mt-4 space-y-3 rounded-xl bg-background/40 p-3">
           <SaveStatus state={state} />
           <Button variant="secondary" className="w-full" onClick={lock}>
             <LockKeyhole /> {t("lock")}
@@ -245,7 +270,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-3">
         <SaveBanner session={session} state={state} />
         {TOOLS.has(view) ? (
-          <main key={view} className="flex-1 overflow-y-auto md:rounded-3xl">
+          <main key={view} className="flex-1 overflow-y-auto md:rounded-2xl">
             {view === "home" && (
               <Overview data={data} onOpen={openItem} onView={open} onAdd={add} onNewTag={newTag} />
             )}
@@ -259,9 +284,9 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           </main>
         ) : (
           <div className="flex min-h-0 flex-1 md:gap-3">
-            <section className={cn("flex w-full flex-col md:panel md:w-80 md:rounded-3xl lg:w-96", current && "hidden md:flex")}>
+            <section className={cn("flex w-full flex-col md:panel md:rounded-2xl lg:w-80 xl:w-96", current && "hidden lg:flex")}>
               <div className="hidden items-baseline justify-between gap-3 px-5 pt-5 md:flex">
-                <h1 className="truncate font-display text-lg font-medium">{viewName}</h1>
+                <h1 className="truncate text-lg font-semibold">{viewName}</h1>
                 <span className="font-mono text-sm text-muted-foreground">{items.length}</span>
               </div>
               <div className="flex gap-2 p-4">
@@ -269,7 +294,33 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                   <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
                   <Input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchHint")} aria-label={t("search")} className="rounded-xl pl-9" />
                 </div>
-                {addHere ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon" variant="secondary" aria-label={t("sortFilter")} title={t("sortFilter")} className={cn(show !== "all" && "text-primary")}>
+                      <ArrowDownUp />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-52 rounded-xl">
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">{t("sortBy")}</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup value={sort} onValueChange={(v) => setSort(v as Sort)}>
+                      {Object.entries(SORTS).map(([id, label]) => (
+                        <DropdownMenuRadioItem key={id} value={id}>
+                          {t(label)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className="text-xs text-muted-foreground">{t("show")}</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup value={show} onValueChange={(v) => setShow(v as Show)}>
+                      {Object.entries(SHOW).map(([id, label]) => (
+                        <DropdownMenuRadioItem key={id} value={id}>
+                          {t(label)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {inTrash ? null : addHere ? (
                   <Button size="icon" aria-label={t(addHere.label)} title={t(addHere.label)} onClick={() => add(addHere.type)}>
                     <Plus />
                   </Button>
@@ -315,6 +366,39 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                   <Plus className="size-4" />
                 </button>
               </div>
+              {show !== "all" && (
+                <button onClick={() => setShow("all")} aria-label={t("clearFilter")} className="mx-4 mb-3 flex items-center gap-2 self-start rounded-lg bg-primary/15 px-2.5 py-1 text-sm text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {t("filterActive", { name: t(SHOW[show]).toLowerCase() })} <X className="size-3.5" />
+                </button>
+              )}
+              {inTrash && data.trash.length > 0 && (
+                <div className="flex items-center gap-3 px-5 pb-3 text-xs text-muted-foreground">
+                  <span className="flex-1">{t("trashNote", { n: TRASH_DAYS })}</span>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button size="sm" variant="secondary">{t("emptyTrashNow")}</Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent className="rounded-2xl bg-card">
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>{t("emptyTrashNow")}</AlertDialogTitle>
+                        <AlertDialogDescription>{t("deleteForeverText")}</AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                        <AlertDialogAction
+                          variant="destructive"
+                          onClick={() => {
+                            session.mutate((d) => ({ ...d, trash: [] }))
+                            setSelected(null)
+                          }}
+                        >
+                          {t("deleteForever")}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
               <ul ref={setList} className="flex-1 overflow-y-auto px-2 pb-4">
                 <li aria-hidden="true" style={{ height: rows.before }} />
                 {items.slice(rows.first, rows.last).map((item) => (
@@ -323,8 +407,8 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                 <li aria-hidden="true" style={{ height: rows.after }} />
                 {!items.length && (
                   <li className="px-3 py-12 text-center text-sm leading-relaxed text-muted-foreground">
-                    {query ? t("nothingFound") : t(EMPTY[view] ?? "emptyTag")}
-                    {!query && view !== "favorite" && (
+                    {query || show !== "all" ? t("nothingFound") : t(EMPTY[view] ?? "emptyTag")}
+                    {!query && show === "all" && view !== "favorite" && !inTrash && (
                       <div className="mt-4 flex flex-col items-center gap-2">
                         {(addHere ? [addHere] : ADD).map(({ type, label, icon: Icon }) => (
                           <Button key={type} size="sm" variant={addHere ? "default" : "secondary"} className="rounded-xl" onClick={() => add(type)}>
@@ -342,7 +426,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                 )}
               </ul>
             </section>
-            <main className={cn("flex-1 overflow-y-auto md:panel md:rounded-3xl", !current && "hidden md:block")}>
+            <main className={cn("flex-1 overflow-y-auto md:panel md:rounded-2xl", !current && "hidden lg:block")}>
               {current ? (
                 <ItemDetail
                   key={current.id}
@@ -352,18 +436,21 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
                   onBack={() => setSelected(null)}
                   onEdit={() => setEditing({ item: current, isNew: false })}
                   onFavorite={() => put({ ...current, favorite: !current.favorite })}
-                  onDelete={() => {
-                    session.mutate((d) => ({ ...d, items: d.items.filter((i) => i.id !== current.id) }))
+                  onDelete={() => (inTrash ? erase(current) : toTrash(current))}
+                  onRecover={() => {
+                    recover(current)
                     setSelected(null)
-                    toast(t("itemDeleted"), { action: { label: t("undo"), onClick: () => put(current) } })
+                    toast.success(t("restored"))
+                  }}
+                  onRestoreVersion={(was) => {
+                    put(recordChange(current, { ...current, ...was } as Item))
+                    toast.success(t("restored"))
                   }}
                 />
               ) : (
                 <div className="text-muted-foreground grid h-full place-items-center">
                   <div className="text-center">
-                    <Dial progress={0} className="mx-auto mb-5 w-44 opacity-70">
-                      <KeyRound className="size-6" />
-                    </Dial>
+                    <KeyRound className="mx-auto mb-4 size-7 opacity-60" />
                     {t("selectItem")}
                   </div>
                 </div>
@@ -398,7 +485,8 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           onClose={() => setEditing(null)}
           onSave={(item, newTags) => {
             if (newTags.length) session.mutate((d) => ({ ...d, tags: [...d.tags, ...newTags] }))
-            put(item)
+            put(editing.isNew ? item : recordChange(editing.item, item))
+            setShow("all")
             setView((v) => (TOOLS.has(v) || !inView(item, v) ? (isType(v) ? item.type : "all") : v))
             setQuery("")
             setSelected(item.id)
@@ -445,7 +533,7 @@ function SaveStatus({ state }: { state: SessionState }) {
   )
 }
 
-const PROBLEMS = { conflict: "probConflict", permission: "probPermission", missing: "probMissing", unknown: "probUnknown" } as const
+const PROBLEMS = { conflict: "probConflict", permission: "probPermission", missing: "probMissing", toobig: "probTooBig", unknown: "probUnknown" } as const
 
 function SaveBanner({ session, state }: { session: VaultSession; state: SessionState }) {
   const run = async (fn: () => Promise<void>) => {
@@ -457,7 +545,7 @@ function SaveBanner({ session, state }: { session: VaultSession; state: SessionS
   }
   if (!state.problem && !(state.manual && state.dirty)) return null
   return (
-    <div role="alert" className="bg-warn/10 text-warn flex flex-wrap items-center gap-3 border border-warn/20 px-4 py-3 text-sm md:rounded-2xl">
+    <div role="alert" className="bg-warn/10 text-warn flex flex-wrap items-center gap-3 border border-warn/20 px-4 py-3 text-sm md:rounded-xl">
       <TriangleAlert className="size-4 shrink-0" />
       <span className="min-w-52 flex-1">
         {t(state.problem ? PROBLEMS[state.problem] : "probManual")}

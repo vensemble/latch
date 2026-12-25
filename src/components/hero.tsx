@@ -1,21 +1,21 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
-/** The dusk-lit band that opens every page of the vault. */
-export function Hero({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <section className={cn("dawn relative isolate overflow-hidden rounded-[2rem] p-6 sm:p-8", className)}>
-      <svg viewBox="0 0 400 400" aria-hidden="true" className="absolute -top-1/3 -right-24 -z-10 h-[180%] opacity-70">
-        {[60, 95, 130, 165, 200].map((r, i) => (
-          <circle key={r} cx="200" cy="200" r={r} fill="none" stroke="#fff" strokeOpacity={0.09 - i * 0.012} strokeWidth="20" strokeDasharray={`${r * 5.7} ${r * 0.58}`} transform={`rotate(${i * 47} 200 200)`} />
-        ))}
-      </svg>
-      <div aria-hidden="true" className="grain absolute inset-0 -z-10" />
-      {children}
-    </section>
-  )
-}
+/** The one emphasised surface of a page. */
+export const Hero = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <section className={cn("dawn rounded-2xl p-6 sm:p-8", className)}>{children}</section>
+)
 
 export const HeroTitle = ({ children }: { children: ReactNode }) => (
-  <h1 className="font-display text-2xl leading-tight font-medium tracking-tight text-balance sm:text-[2rem]">{children}</h1>
+  <h2 className="text-xl leading-snug font-semibold tracking-tight text-balance sm:text-2xl">{children}</h2>
+)
+
+export const PageHeader = ({ title, text, children }: { title: string; text?: ReactNode; children?: ReactNode }) => (
+  <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-1 pt-2 pb-1">
+    <div className="min-w-0">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      {text && <p className="mt-1 truncate text-sm text-muted-foreground">{text}</p>}
+    </div>
+    {children}
+  </header>
 )

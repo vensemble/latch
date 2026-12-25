@@ -1,7 +1,8 @@
+import { listBackups, writeBackup, type Backup } from "./backup"
 import { cleanBase32, fromBase32, toBase32 } from "./base32"
 import {
   decryptWithKey, deriveKey, encryptVault, isOutdated, masterKeys, newKdf, parseFile, passkeyKey, passkeyOf, passwordKey,
-  sameBytes, unwrapKey, WrongPasswordError, type Bytes, type VaultFile, type VaultKey,
+  sameBytes, unwrapKey, WrongPasswordError, MAX_FILE_SIZE, type Bytes, type VaultFile, type VaultKey,
 } from "./crypto"
 import * as disk from "./file"
 import { t } from "./i18n"
@@ -11,7 +12,7 @@ import { verifyTotp } from "./totp"
 import { emptyVault, parseVault, type VaultData } from "./vault"
 
 export type CreateStep = "key" | "encrypt" | "write" | "verify"
-export type SaveProblem = "conflict" | "permission" | "missing" | "unknown"
+export type SaveProblem = "conflict" | "permission" | "missing" | "toobig" | "unknown"
 
 /** What the vault asks for after the master password. */
 export type SecondStep = "app" | "passkey"
@@ -30,6 +31,8 @@ export interface SessionState {
   method: SecondStep | null
   /** The password was accepted and this is still needed. */
   asking: SecondStep | null
+  /** Folder for automatic backups; `ok` is false when the last one failed or the browser needs permission again. */
+  backup: { folder: string; last: number | null; ok: boolean } | null
 }
 
 const initial: SessionState = {
@@ -41,7 +44,10 @@ const initial: SessionState = {
   manual: false,
   method: null,
   asking: null,
+  backup: null,
 }
+
+const BACKUP_EVERY = 24 * 3600 * 1000
 
 interface Opened {
   master: MasterKeys
@@ -61,11 +67,13 @@ export const hashRecovery = async (code: string) =>
 const recoveryMatches = async (code: string, hash: string) => cleanBase32(code).length === 32 && (await hashRecovery(code)) === hash
 
 class ConflictError extends Error {}
+class TooBigError extends Error {}
 
 export class VaultSession {
   private state = initial
   private listeners = new Set<() => void>()
   private handle: FileSystemFileHandle | null = null
+  private folder: FileSystemDirectoryHandle | null = null
   private master: MasterKeys | null = null
   private key: VaultKey | null = null
   private pending: Pending | null = null
@@ -97,16 +105,23 @@ export class VaultSession {
 
   async init() {
     const handle = disk.canUseDisk ? await disk.recallHandle() : undefined
+    const folder = disk.canUseDisk ? await disk.recallFolder() : undefined
+    if (folder) {
+      this.folder = folder
+      this.set({ backup: { folder: folder.name, last: null, ok: true } })
+    }
     if (this.state.status !== "loading") return
     if (handle) this.attach(handle)
     else this.set({ status: "empty" })
   }
 
+  private clean = (): SessionState => ({ ...initial, backup: this.state.backup })
+
   private attach(handle: FileSystemFileHandle) {
     this.cancelSecond()
     this.handle = handle
     this.bytes = this.diskBytes = new Uint8Array()
-    this.set({ ...initial, status: "locked", fileName: handle.name })
+    this.set({ ...this.clean(), status: "locked", fileName: handle.name })
   }
 
   /**
@@ -132,7 +147,8 @@ export class VaultSession {
     if (handle) await disk.rememberHandle(handle)
     return () => {
       Object.assign(this, { handle, master, key, kdf, bytes, diskBytes: bytes })
-      this.set({ ...initial, status: "unlocked", fileName, data, manual: !handle })
+      this.set({ ...this.clean(), status: "unlocked", fileName, data, manual: !handle })
+      void this.backup()
     }
   }
 
@@ -149,7 +165,7 @@ export class VaultSession {
     this.cancelSecond()
     this.handle = null
     this.bytes = this.diskBytes = bytes
-    this.set({ ...initial, status: "locked", fileName: file.name, manual: true })
+    this.set({ ...this.clean(), status: "locked", fileName: file.name, manual: true })
   }
 
   /** First step. Leaves the vault open, or waiting for the second step (see `asking`). */
@@ -157,6 +173,8 @@ export class VaultSession {
     this.cancelSecond()
     if (this.handle && !this.state.dirty) {
       if (!(await disk.ensureAccess(this.handle))) throw new Error(t("errAccess"))
+      // Ask now, while the click still counts. Refusing only pauses the backups.
+      if (this.folder) await disk.ensureAccess(this.folder).catch(() => false)
       try {
         this.bytes = this.diskBytes = await disk.readBytes(this.handle)
       } catch (e) {
@@ -187,6 +205,7 @@ export class VaultSession {
     const method = passkeyOf(key.head) ? "passkey" : data.appCodes ? "app" : null
     this.set({ status: "unlocked", data, method, dirty: this.state.dirty || outdated })
     if (outdated) void this.save()
+    void this.backup()
   }
 
   private askSecond(pending: Pending) {
@@ -286,20 +305,27 @@ export class VaultSession {
     return this.serial(async () => {
       const { data } = this.state
       if (!data || !this.key || !this.state.dirty) return
-      this.bytes = await encryptVault(data, this.key)
-      if (!this.handle) return
       try {
+        this.bytes = await encryptVault(data, this.key)
+        if (this.bytes.length > MAX_FILE_SIZE) throw new TooBigError()
+        if (!this.handle) return
         if ((await this.handle.queryPermission({ mode: "readwrite" })) !== "granted")
           throw new DOMException("", "NotAllowedError")
         if (!force && !sameBytes(await disk.readBytes(this.handle), this.diskBytes)) throw new ConflictError()
         await disk.writeBytes(this.handle, this.bytes)
-        this.diskBytes = this.bytes
+        // Trust the disk only after reading the file back.
+        const written = await disk.readBytes(this.handle)
+        this.diskBytes = written
+        if (!sameBytes(written, this.bytes)) throw new Error("write mismatch")
         this.set({ problem: null, dirty: this.state.data !== data })
+        void this.backup()
       } catch (e) {
         const name = e instanceof DOMException ? e.name : ""
         const problem: SaveProblem =
           e instanceof ConflictError
             ? "conflict"
+            : e instanceof TooBigError
+            ? "toobig"
             : name === "NotAllowedError"
               ? "permission"
               : name === "NotFoundError"
@@ -308,6 +334,72 @@ export class VaultSession {
         this.set({ problem })
       }
     })
+  }
+
+  /** For actions that expose the whole vault: proves the person at the keyboard knows the master password. */
+  async verifyPassword(password: string) {
+    const { master, kdf } = this
+    if (!master || !kdf) throw new Error(t("errStartOver"))
+    const sample = parseFile(await encryptVault("", passwordKey(master, kdf)))
+    try {
+      await decryptWithKey(sample, (await deriveKey(password, kdf)).direct)
+    } catch (e) {
+      throw e instanceof WrongPasswordError ? new WrongPasswordError(t("errMaster")) : e
+    }
+  }
+
+  async chooseBackupFolder() {
+    const folder = await disk.pickFolder()
+    this.folder = folder
+    this.lastBackup = null
+    this.set({ backup: { folder: folder.name, last: null, ok: true } })
+    await disk.rememberFolder(folder)
+    await this.backup(true)
+  }
+
+  async stopBackups() {
+    this.folder = null
+    this.set({ backup: null })
+    await disk.forgetFolder()
+  }
+
+  private lastBackup: number | null = null
+
+  /** Writes a dated encrypted copy: once a day on its own, or right now with `force`. Returns whether a copy exists. */
+  backup(force = false): Promise<boolean> {
+    return this.serial(async () => {
+      const { folder, key } = this
+      const { data, fileName, status } = this.state
+      if (!folder || !key || !data || status !== "unlocked") return false
+      if (!force && this.lastBackup && Date.now() - this.lastBackup < BACKUP_EVERY) return true
+      try {
+        const access = force ? await disk.ensureAccess(folder) : (await folder.queryPermission({ mode: "readwrite" })) === "granted"
+        if (!access) throw new Error("no access")
+        const latest = (await listBackups(folder, fileName))[0]?.time ?? null
+        this.lastBackup = latest
+        if (force || !latest || Date.now() - latest >= BACKUP_EVERY) {
+          await writeBackup(folder, fileName, await encryptVault(data, key))
+          this.lastBackup = Date.now()
+        }
+        if (this.folder === folder) this.set({ backup: { folder: folder.name, last: this.lastBackup, ok: true } })
+        return true
+      } catch {
+        if (this.folder === folder) this.set({ backup: { folder: folder.name, last: this.lastBackup, ok: false } })
+        return false
+      }
+    })
+  }
+
+  async backups(): Promise<Backup[]> {
+    if (!this.folder || !(await disk.ensureAccess(this.folder))) throw new Error(t("errAccess"))
+    return listBackups(this.folder, this.state.fileName)
+  }
+
+  /** Opens another copy of this vault with the key already in use. Null when that copy needs its own password. */
+  async openWithCurrentKey(bytes: Bytes): Promise<VaultData | null> {
+    const file = parseFile(bytes)
+    if (!this.key || !sameBytes(file.head, this.key.head)) return null
+    return parseVault(await decryptWithKey(file, this.key.cipher))
   }
 
   async retry() {
@@ -351,6 +443,7 @@ export class VaultSession {
   /** Write the vault to a new place and keep using it. The old file is left alone. */
   async moveTo() {
     const handle = await disk.pickNewFile(this.state.fileName)
+    this.lastBackup = null
     await this.serial(async () => {
       const { data } = this.state
       if (!data || !this.key) return
@@ -383,6 +476,6 @@ export class VaultSession {
     this.cancelSecond()
     this.master = this.key = this.kdf = null
     this.bytes = this.diskBytes = new Uint8Array()
-    this.set({ ...initial, status: "empty" })
+    this.set({ ...this.clean(), status: "empty" })
   }
 }

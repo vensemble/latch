@@ -60,9 +60,7 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
     setDraft({ ...newItem(type), id: draft.id, title: draft.title, notes: draft.notes, tags: draft.tags })
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const now = Date.now()
-    const next = { ...draft, title: draft.title.trim() || t("untitled"), updatedAt: now }
-    if (next.type === "login" && item.type === "login" && next.password !== item.password) next.passwordChangedAt = now
+    const next = { ...draft, title: draft.title.trim() || t("untitled") }
     onSave(next, newTags.filter((tag) => next.tags.includes(tag.id)))
   }
   const typo = draft.type === "card" && checkNumber && !!draft.number && !validNumber(draft.number)
@@ -70,15 +68,15 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="max-h-[94dvh] overflow-y-auto rounded-[1.75rem] bg-card sm:max-w-md"
+        className="max-h-[94dvh] overflow-y-auto rounded-2xl bg-card sm:max-w-md"
         onInteractOutside={(e) => draft !== item && e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle className="font-display font-medium">{t(isNew ? "newItem" : "editItem")}</DialogTitle>
+          <DialogTitle className="font-semibold">{t(isNew ? "newItem" : "editItem")}</DialogTitle>
           <DialogDescription className="sr-only">{t(draft.type)}</DialogDescription>
         </DialogHeader>
         {isNew && (
-          <div role="group" aria-label={t("newItem")} className="grid grid-cols-3 gap-1 rounded-2xl bg-background/60 p-1">
+          <div role="group" aria-label={t("newItem")} className="grid grid-cols-3 gap-1 rounded-xl bg-background/60 p-1">
             {TYPES.map(([type, Icon]) => (
               <button
                 key={type}
@@ -117,7 +115,7 @@ export function ItemDialog({ item, isNew, tags, onSave, onClose }: {
                 <StrengthMeter password={draft.password} />
               </Field>
               {generating && (
-                <div className="animate-in rounded-2xl border p-4 fade-in slide-in-from-top-2">
+                <div className="page rounded-xl border p-4">
                   <Generator
                     autoClear
                     onUse={(password) => {

@@ -1,36 +1,37 @@
 import {
-  ArrowLeft, Check, FilePlus2, FolderOpen, Info, KeyRound, LoaderCircle, LockKeyhole, LockKeyholeOpen, ShieldAlert,
+  ArrowLeft, Check, FilePlus2, FolderOpen, Info, KeyRound, LockKeyhole, LockKeyholeOpen, ShieldAlert,
   ShieldCheck,
 } from "lucide-react"
-import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import Aurora from "@/components/Aurora"
-import DecryptedText from "@/components/DecryptedText"
+import { Busy } from "@/components/busy"
 import { Dial } from "@/components/dial"
 import { LangSwitch } from "@/components/lang-switch"
 import { Logo } from "@/components/logo"
 import { PasswordInput, StrengthMeter } from "@/components/password-input"
 import { ErrorText, ProofForm } from "@/components/proof-form"
 import { SealingPortal, type SealingState } from "@/components/sealing"
-import { BorderBeam } from "@/components/ui/border-beam"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { useAction, type Action } from "@/hooks/use-action"
+import { countMiss, resetAttempts, secondsToWait } from "@/lib/attempts"
 import { CHECKS, lastResults } from "@/lib/checks"
 import { WrongPasswordError } from "@/lib/crypto"
 import { canUseDisk } from "@/lib/file"
-import { getLang, t } from "@/lib/i18n"
+import { t } from "@/lib/i18n"
 import { MASTER_MIN_LENGTH, masterProblem, strength } from "@/lib/password"
 import type { SessionState, VaultSession } from "@/lib/session"
 import { cn } from "@/lib/utils"
 
-const AURORA = ["#ff9468", "#e0648f", "#5b4bb3"]
+/** Counts wrong guesses only; a closed dialog or an unreadable file is not a guess. */
+function missed(error: unknown): never {
+  if (error instanceof WrongPasswordError) countMiss()
+  throw error
+}
 
 export function LockScreen({ session, state }: { session: VaultSession; state: SessionState }) {
   const [creating, setCreating] = useState(false)
   const [password, setPassword] = useState("")
-  const [shake, setShake] = useState(0)
-  const action = useAction(() => setShake((n) => n + 1))
+  const action = useAction()
   const [digits, setDigits] = useState(0)
   const view = state.asking ? "second" : state.status === "locked" ? "unlock" : creating ? "create" : "start"
   const passed = CHECKS.filter((c) => lastResults()[c.id]).length
@@ -44,21 +45,15 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
     setCreating(create)
   }
   const shared = { session, action, password, setPassword: type }
-  // While you choose a password the rings show its strength; otherwise they turn as you type.
+  // While you choose a password the rings show its strength or how much of the code is in.
   const progress = view === "create" && password ? strength(password).score + 1 : view === "second" ? Math.min(digits, 4) : 0
 
   return (
-    <main className="relative isolate flex min-h-dvh flex-col overflow-hidden">
-      <div className="absolute inset-0 -z-10" aria-hidden="true">
-        <Aurora colorStops={AURORA} amplitude={1.35} blend={0.75} speed={0.45} dpr={0.5} />
-        <div className="absolute inset-0 bg-linear-to-b from-transparent via-[#0f0c1266] via-55% to-background" />
-        <div className="absolute inset-0 bg-[radial-gradient(60%_80%_at_0%_100%,#5b4bb34d,transparent),radial-gradient(45%_60%_at_100%_100%,#e0648f33,transparent)]" />
-        <div className="grain absolute inset-0" />
-      </div>
+    <main className="dusk relative isolate flex min-h-dvh flex-col overflow-hidden">
 
       <header className="relative z-10 flex items-center gap-3 px-5 py-5 sm:px-10 sm:py-7">
         <Logo />
-        <span className="flex-1 font-display text-base font-medium">Latch</span>
+        <span className="flex-1 text-base font-semibold">Latch</span>
         <span className="flex items-center gap-2 rounded-full border bg-background/50 px-3 py-1.5 text-xs" title={t("checksPassed", { n: passed, total: CHECKS.length })}>
           {passed === CHECKS.length ? <ShieldCheck className="size-4 text-good" /> : <ShieldAlert className="size-4 text-warn" />}
           <span className="hidden sm:inline">{t("checksPassed", { n: passed, total: CHECKS.length })}</span>
@@ -70,29 +65,19 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
       </header>
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 content-center items-center gap-6 px-5 pb-10 sm:px-10 lg:grid-cols-[1fr_27rem] lg:gap-12">
-        <motion.div
-          key={shake}
-          animate={shake ? { x: [0, -16, 13, -9, 5, 0] } : {}}
-          transition={{ duration: 0.45 }}
-          className="mx-auto w-44 sm:w-60 lg:mx-0 lg:-my-40 lg:-ml-[14vw] lg:w-[min(64vw,118dvh,66rem)]"
-        >
-          <Dial tilt progress={progress} spin={password.length + digits} busy={action.busy}>
+        <div className="mx-auto w-28 sm:w-40 lg:mx-0 lg:-my-40 lg:-ml-[12vw] lg:w-[min(58vw,110dvh,58rem)]">
+          <Dial progress={progress}>
             {progress === 5 ? (
               <LockKeyholeOpen className="size-[12%] text-primary" />
             ) : (
               <LockKeyhole className="size-[12%] text-foreground/85" />
             )}
           </Dial>
-        </motion.div>
+        </div>
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.section
+          <section
             key={view}
-            initial={{ opacity: 0, y: 22, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -14, scale: 0.98 }}
-            transition={{ duration: 0.22 }}
-            className="relative mx-auto w-full max-w-[27rem] rounded-[2rem] border bg-linear-160 from-[#2c1d33f5] via-[#19131ff7] to-[#15111bf7] p-6 shadow-[inset_0_1px_0_#ffffff2e,0_50px_100px_-30px_#000] sm:p-9"
+            className="page panel relative mx-auto w-full max-w-[27rem] rounded-2xl p-6 shadow-2xl shadow-black/40 sm:p-9"
           >
             {view === "start" && <Start {...shared} onCreate={() => go(true)} />}
             {view === "create" && <Create {...shared} onBack={() => go(false)} />}
@@ -109,13 +94,11 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
                   action={action}
                   submitLabel={t("confirm")}
                   onTyping={setDigits}
-                  onProve={(proof) => session.prove(proof).then(resetMisses, countMiss)}
+                  onProve={(proof) => session.prove(proof).then(resetAttempts, missed)}
                 />
               </>
             )}
-            <BorderBeam size={170} duration={10} colorFrom="#ff9468" colorTo="#b18cf5" />
-          </motion.section>
-        </AnimatePresence>
+          </section>
       </div>
     </main>
   )
@@ -129,22 +112,11 @@ interface ViewProps {
 }
 
 const Title = ({ children }: { children: ReactNode }) => (
-  <h1 className="font-display text-[1.7rem] leading-[1.18] font-medium tracking-tight text-balance sm:text-[2rem]">{children}</h1>
+  <h1 className="text-[1.7rem] leading-[1.18] font-semibold tracking-tight text-balance sm:text-[2rem]">{children}</h1>
 )
 
-/** Main call to action, with light sliding across on hover. */
-const Primary = ({ className, children, ...props }: React.ComponentProps<typeof Button>) => (
-  <Button
-    size="lg"
-    className={cn(
-      "group relative h-13 w-full overflow-hidden rounded-2xl bg-linear-to-r from-[#ffa57c] to-[#ff8465] text-[0.95rem] shadow-[0_14px_34px_-14px_#ff9468b0,inset_0_1px_0_#ffffff70] hover:brightness-105",
-      className,
-    )}
-    {...props}
-  >
-    <span aria-hidden="true" className="absolute inset-y-0 -left-1/2 w-1/3 -skew-x-20 bg-white/35 blur-md transition-transform duration-700 group-hover:translate-x-[520%]" />
-    {children}
-  </Button>
+const Primary = ({ className, ...props }: React.ComponentProps<typeof Button>) => (
+  <Button size="lg" className={cn("h-13 w-full rounded-xl text-[0.95rem]", className)} {...props} />
 )
 
 function OpenButton({ session, action, label, variant, className }: Pick<ViewProps, "session" | "action"> & {
@@ -159,7 +131,7 @@ function OpenButton({ session, action, label, variant, className }: Pick<ViewPro
         type="button"
         size="lg"
         variant={variant}
-        className={cn("h-13 w-full rounded-2xl", className)}
+        className={cn("h-13 w-full rounded-xl", className)}
         disabled={action.busy}
         onClick={() => (canUseDisk ? action.run(() => session.pick()) : input.current?.click())}
       >
@@ -186,16 +158,7 @@ function Start({ session, action, onCreate }: ViewProps & { onCreate: () => void
       <Title>
         {t("hero1")}
         <br />
-        <DecryptedText
-          key={getLang()}
-          text={t("hero2")}
-          animateOn="view"
-          sequential
-          speed={35}
-          characters="#%&*+=?@$abcdefghik"
-          className="text-primary"
-          encryptedClassName="text-rose"
-        />
+        <span className="text-primary">{t("hero2")}</span>
       </Title>
       <p className="mt-4 leading-relaxed text-pretty text-foreground/75">{t("heroText")}</p>
       <div className="mt-8 space-y-3">
@@ -237,7 +200,7 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
           name = fileName
           setSealing({ step, fileName })
           // Long enough to read each step.
-          await pause(700)
+          await pause(400)
         })
         setSealing({ step: "done", fileName: name })
       } catch (e) {
@@ -286,7 +249,7 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
         </p>
         <ErrorText>{action.error}</ErrorText>
         <Primary disabled={action.busy}>
-          {action.busy ? <LoaderCircle className="animate-spin" /> : <FilePlus2 />}
+          {action.busy ? <Busy /> : <FilePlus2 />}
           {t(canUseDisk ? "createHere" : "createDownload")}
         </Primary>
       </form>
@@ -295,18 +258,9 @@ function Create({ session, action, password, setPassword, onBack }: ViewProps & 
   )
 }
 
-/** Wrong guesses in a row, kept while the tab is open. From the third one each guess costs a growing wait. */
-let misses = 0
-let blockedUntil = 0
-const resetMisses = () => void (misses = 0)
-function countMiss(error: unknown): never {
-  if (error instanceof WrongPasswordError && ++misses >= 3) blockedUntil = Date.now() + Math.min(60, 5 * 2 ** (misses - 3)) * 1000
-  throw error
-}
-
 function Unlock({ session, state, action, password, setPassword, onCreate }: ViewProps & { state: SessionState; onCreate: () => void }) {
   const [now, setNow] = useState(Date.now)
-  const wait = Math.max(0, Math.ceil((blockedUntil - now) / 1000))
+  const wait = secondsToWait(now)
   useEffect(() => {
     if (!wait) return
     const timer = setTimeout(() => setNow(Date.now()), 250)
@@ -315,12 +269,12 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!password || Date.now() < blockedUntil) return
+    if (!password || secondsToWait()) return
     void action.run(async () => {
       try {
-        await session.unlock(password).catch(countMiss)
+        await session.unlock(password).catch(missed)
         setPassword("")
-        if (!session.getState().asking) resetMisses()
+        if (!session.getState().asking) resetAttempts()
       } finally {
         setNow(Date.now())
       }
@@ -348,7 +302,7 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
         {state.dirty && <p className="text-sm leading-relaxed text-warn">{t("unsavedLocked")}</p>}
         <ErrorText>{action.error}</ErrorText>
         <Primary disabled={action.busy || !password || wait > 0}>
-          {action.busy ? <LoaderCircle className="animate-spin" /> : <LockKeyholeOpen />}
+          {action.busy ? <Busy /> : <LockKeyholeOpen />}
           {wait ? t("waitSeconds", { n: wait }) : t("unlock")}
         </Primary>
       </form>
@@ -358,7 +312,7 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
           <Button
             variant="ghost"
             size="lg"
-            className="h-11 rounded-2xl px-2"
+            className="h-11 rounded-xl px-2"
             disabled={action.busy}
             onClick={() => {
               void session.forget()

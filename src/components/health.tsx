@@ -1,7 +1,7 @@
 import { Check, ChevronRight, KeyRound, ShieldCheck, X } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Dial } from "@/components/dial"
-import { Hero, HeroTitle } from "@/components/hero"
+import { Hero, HeroTitle, PageHeader } from "@/components/hero"
 import { ItemIcon } from "@/components/item-icon"
 import { t } from "@/lib/i18n"
 import { audit } from "@/lib/password"
@@ -39,13 +39,14 @@ export function Health({ data, method, onOpen, onSettings }: {
   ] as const
 
   return (
-    <div className="mx-auto max-w-6xl animate-in space-y-4 p-3 duration-300 fade-in slide-in-from-bottom-2 sm:p-5">
+    <div className="mx-auto max-w-6xl page space-y-4 p-4 sm:p-6">
+      <PageHeader title={t("healthTitle")} />
       <Hero className="flex flex-col items-center gap-6 sm:flex-row sm:gap-9">
-        <Dial tilt progress={report.total ? Math.round(report.score / 20) : 0} className="w-44 shrink-0 sm:w-52">
-          <span className="font-display text-2xl font-medium">{report.total ? report.score : <KeyRound className="size-7" />}</span>
+        <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-36 shrink-0 sm:w-44">
+          <span className="text-2xl font-semibold">{report.total ? report.score : <KeyRound className="size-7" />}</span>
         </Dial>
         <div className="text-center sm:text-left">
-          <HeroTitle>{t(!report.total ? "healthTitle" : report.score === 100 ? "healthGood" : "healthBad")}</HeroTitle>
+          <HeroTitle>{t(!report.total ? "emptyLogin" : report.score === 100 ? "healthGood" : "healthBad")}</HeroTitle>
           <p className="mt-3 max-w-md leading-relaxed text-foreground/85">{report.total ? t("healthText", { n: report.score }) : t("healthEmpty")}</p>
         </div>
       </Hero>
@@ -58,23 +59,23 @@ export function Health({ data, method, onOpen, onSettings }: {
                 key={id}
                 aria-pressed={only === id}
                 onClick={() => setOnly(only === id ? null : id)}
-                className={cn("flex flex-col rounded-3xl border p-4 text-left transition-[translate,border-color] outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring sm:p-5", only === id && "border-current")}
-                style={{ background: `linear-gradient(150deg, ${color}33, ${color}0d)`, color }}
+                className={cn("flex flex-col rounded-2xl border p-4 text-left bg-card transition-colors outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring sm:p-5", only === id && "border-current")}
+                style={{ color }}
               >
-                <span className="block font-display text-3xl font-medium">{report[id].length}</span>
+                <span className="block text-3xl font-semibold">{report[id].length}</span>
                 <span className="mt-1 block text-sm text-foreground">{t(id)}</span>
                 <span className="mt-1 hidden text-xs leading-relaxed text-muted-foreground sm:block">{t(hint)}</span>
               </button>
             ))}
           </div>
-          <section className="panel rounded-3xl p-2">
+          <section className="panel rounded-2xl p-2">
             {!list.length && (
               <p className="flex items-center gap-2.5 p-4 text-good">
                 <ShieldCheck className="size-5" /> {t("healthNone")}
               </p>
             )}
             {list.slice(0, SHOWN).map(([item, kinds]) => (
-              <button key={item.id} onClick={() => onOpen(item.id)} className="flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring">
+              <button key={item.id} onClick={() => onOpen(item.id)} className="flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring">
                 <ItemIcon item={item} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{item.title}</span>
@@ -93,7 +94,7 @@ export function Health({ data, method, onOpen, onSettings }: {
           </section>
         </div>
 
-        <section className="panel self-start rounded-3xl p-5">
+        <section className="panel self-start rounded-2xl p-5">
           <h2 className="font-medium">{t("protection")}</h2>
           <ul className="mt-4 space-y-3 text-sm">
             {protection.map(([ok, label]) => (

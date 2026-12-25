@@ -1,6 +1,11 @@
 import { BadFileError } from "./crypto"
 import { t } from "./i18n"
 
+/** Earlier values of the fields that changed at `at`. */
+export interface Change {
+  at: number
+  was: Record<string, string>
+}
 interface Base {
   id: string
   title: string
@@ -9,6 +14,10 @@ interface Base {
   tags: string[]
   createdAt: number
   updatedAt: number
+  /** Newest first. */
+  history: Change[]
+  /** Set while the item is in the trash. */
+  deletedAt?: number
 }
 export interface LoginItem extends Base {
   type: "login"
@@ -30,6 +39,27 @@ export interface NoteItem extends Base {
 export type Item = LoginItem | CardItem | NoteItem
 export type ItemType = Item["type"]
 
+/** Text fields of every type, in display order. These are what history and export cover. */
+export const FIELDS: Record<ItemType, string[]> = {
+  login: ["title", "username", "password", "url", "notes"],
+  card: ["title", "number", "holder", "expiry", "cvv", "notes"],
+  note: ["title", "notes"],
+}
+export const HISTORY_LIMIT = 20
+export const TRASH_DAYS = 30
+const DAY = 24 * 3600 * 1000
+
+/** Saves the old values of every changed field, so an overwritten password can be found again. */
+export function recordChange(before: Item, after: Item, now = Date.now()): Item {
+  const [a, b] = [before, after] as unknown as Record<string, string>[]
+  const changed = FIELDS[after.type].filter((f) => a[f] !== b[f])
+  const next = { ...after, updatedAt: now }
+  if (next.type === "login" && changed.includes("password")) next.passwordChangedAt = now
+  if (!changed.length) return next
+  const was = Object.fromEntries(changed.map((f) => [f, a[f]]))
+  return { ...next, history: [{ at: now, was }, ...before.history].slice(0, HISTORY_LIMIT) }
+}
+
 export const TAG_COLORS = ["#ff9468", "#f0709a", "#b18cf5", "#7aa2ff", "#58c7d8", "#6fd3a0", "#e6c65a", "#b9b2bd"]
 export interface Tag {
   id: string
@@ -50,6 +80,7 @@ export interface AppCodes {
 export interface VaultData {
   version: 1
   items: Item[]
+  trash: Item[]
   tags: Tag[]
   settings: Settings
   appCodes: AppCodes | null
@@ -58,6 +89,7 @@ export interface VaultData {
 export const emptyVault = (): VaultData => ({
   version: 1,
   items: [],
+  trash: [],
   tags: [],
   settings: { autoLockMinutes: 5, clearClipboard: true, lockOnHide: false },
   appCodes: null,
@@ -65,7 +97,7 @@ export const emptyVault = (): VaultData => ({
 
 export function newItem(type: ItemType, tags: string[] = []): Item {
   const now = Date.now()
-  const base = { id: crypto.randomUUID(), title: "", notes: "", favorite: false, tags, createdAt: now, updatedAt: now }
+  const base = { id: crypto.randomUUID(), title: "", notes: "", favorite: false, tags, createdAt: now, updatedAt: now, history: [] }
   if (type === "login") return { ...base, type, username: "", password: "", url: "", passwordChangedAt: now }
   if (type === "card") return { ...base, type, holder: "", number: "", expiry: "", cvv: "" }
   return { ...base, type }
@@ -102,7 +134,17 @@ export function parseVault(value: unknown): VaultData {
   })
   const known = new Set(tags.map((tag) => tag.id))
 
-  const items = value.items.map((raw: unknown): Item => {
+  const history = (v: unknown, type: unknown): Change[] => {
+    if (v === undefined) return []
+    if (!Array.isArray(v) || typeof type !== "string" || !Object.hasOwn(FIELDS, type)) throw bad()
+    return v.slice(0, HISTORY_LIMIT).map((h: unknown) => {
+      if (!isObject(h) || !isObject(h.was)) throw bad()
+      const was = h.was
+      return { at: time(h.at), was: Object.fromEntries(FIELDS[type as ItemType].filter((f) => Object.hasOwn(was, f)).map((f) => [f, text(was[f])])) }
+    })
+  }
+
+  const item = (raw: unknown): Item => {
     if (!isObject(raw)) throw bad()
     const base: Base = {
       id: id(raw.id),
@@ -112,6 +154,7 @@ export function parseVault(value: unknown): VaultData {
       tags: Array.isArray(raw.tags) ? [...new Set(raw.tags as string[])].filter((x) => known.has(x)) : [],
       createdAt: time(raw.createdAt),
       updatedAt: time(raw.updatedAt),
+      history: history(raw.history, raw.type),
     }
     if (raw.type === "login")
       return {
@@ -133,7 +176,11 @@ export function parseVault(value: unknown): VaultData {
       }
     if (raw.type === "note") return { ...base, type: "note" }
     throw bad()
-  })
+  }
+  const items = value.items.map(item)
+  const trash = (Array.isArray(value.trash) ? value.trash : [])
+    .map((raw: unknown) => ({ ...item(raw), deletedAt: time((raw as Raw).deletedAt) }))
+    .filter((i) => Date.now() - i.deletedAt < TRASH_DAYS * DAY)
 
   // Never treat damaged two-step data as "off".
   const codes = value.appCodes ?? null
@@ -145,6 +192,7 @@ export function parseVault(value: unknown): VaultData {
   return {
     version: 1,
     items,
+    trash,
     tags,
     settings: {
       autoLockMinutes: typeof minutes === "number" && minutes >= 0 && minutes <= 1440 ? minutes : defaults.autoLockMinutes,

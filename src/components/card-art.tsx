@@ -1,4 +1,3 @@
-import { motion } from "motion/react"
 import { Logo } from "@/components/logo"
 import { BRAND_NAMES, detectBrand, formatNumber, isExpired, type Brand } from "@/lib/card"
 import { t } from "@/lib/i18n"
@@ -51,7 +50,7 @@ export interface CardFace {
   cvv: string
 }
 
-/** Drawn payment card. Only the last digits are shown unless `revealed`; `flipped` turns it to the CVV side. */
+/** Drawn payment card. Only the last digits are shown unless `revealed`; `flipped` cross-fades to the CVV side. */
 export function CardArt({ card, revealed = false, flipped = false, className }: {
   card: CardFace
   revealed?: boolean
@@ -59,22 +58,17 @@ export function CardArt({ card, revealed = false, flipped = false, className }: 
   className?: string
 }) {
   const brand = detectBrand(card.number)
-  const look = cn("absolute inset-0 overflow-hidden rounded-[1.4rem] bg-linear-135 text-white shadow-2xl shadow-black/50 backface-hidden", LOOK[brand ?? "other"])
+  const look = cn("absolute inset-0 overflow-hidden rounded-2xl bg-linear-135 text-white transition-opacity duration-200", LOOK[brand ?? "other"])
   const last = card.number.replace(/\D/g, "").slice(-4)
   const number = revealed ? formatNumber(card.number) : brand === "amex" ? `•••• •••••• •${last}` : `•••• •••• •••• ${last || "••••"}`
   return (
-    <div className={cn("@container relative aspect-[1.586] w-full text-left", className)} style={{ perspective: 1200 }}>
-      <motion.div
-        className="relative size-full transform-3d"
-        initial={false}
-        animate={{ rotateY: flipped ? 180 : 0 }}
-        transition={{ type: "spring", stiffness: 90, damping: 16 }}
-      >
-        <div className={look} aria-hidden={flipped}>
+    <div className={cn("@container relative aspect-[1.586] w-full text-left", className)}>
+      <div className="relative size-full">
+        <div className={cn(look, flipped && "opacity-0")} aria-hidden={flipped}>
           <Rings />
           <div className="relative flex h-full flex-col justify-between p-[6.5cqw]">
             <div className="flex items-start justify-between gap-3">
-              <span className="truncate font-display text-[5cqw] leading-tight font-medium">{card.title || t("card")}</span>
+              <span className="truncate text-[5cqw] leading-tight font-semibold">{card.title || t("card")}</span>
               {isExpired(card.expiry) && <span className="rounded-full bg-black/45 px-[2.6cqw] py-[0.8cqw] text-[3.2cqw]">{t("expired")}</span>}
             </div>
             <Chip />
@@ -88,7 +82,7 @@ export function CardArt({ card, revealed = false, flipped = false, className }: 
             </div>
           </div>
         </div>
-        <div className={cn(look, "rotate-y-180")} aria-hidden={!flipped}>
+        <div className={cn(look, !flipped && "opacity-0")} aria-hidden={!flipped}>
           <Rings />
           <div className="absolute inset-x-0 top-[11%] h-[20%] bg-black/75" />
           <div className="absolute inset-x-[7%] top-[43%] flex h-[17%] items-center justify-end rounded bg-white/90 px-[4%] font-mono text-[5cqw] text-[#1b1720]">
@@ -96,7 +90,7 @@ export function CardArt({ card, revealed = false, flipped = false, className }: 
           </div>
           <span className="absolute right-[7%] bottom-[24%] text-[3.4cqw] opacity-80">CVV</span>
         </div>
-      </motion.div>
+      </div>
     </div>
   )
 }

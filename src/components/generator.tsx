@@ -1,6 +1,6 @@
 import { Copy, RefreshCw } from "lucide-react"
 import { useState } from "react"
-import { Hero } from "@/components/hero"
+import { Hero, PageHeader } from "@/components/hero"
 import { StrengthMeter } from "@/components/password-input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -28,32 +28,32 @@ export function Generator({ onUse, autoClear }: { onUse?: (password: string) => 
     setPassword(generatePassword(next))
   }
   const letters = [...password].map((c, i) => (
-    <span key={i} className={/\d/.test(c) ? (onUse ? "text-primary" : "text-[#ffd0a8]") : /[a-z]/i.test(c) ? "" : onUse ? "text-rose" : "text-[#ffa3c4]"}>
+    <span key={i} className={/\d/.test(c) ? (onUse ? "text-primary" : "text-[#ffd0a8]") : /[a-z]/i.test(c) ? "" : onUse ? "text-[#ffa3c4]" : "text-[#ffa3c4]"}>
       {c}
     </span>
   ))
   if (!onUse)
     return (
-      <div className="mx-auto max-w-5xl animate-in space-y-4 p-3 duration-300 fade-in slide-in-from-bottom-2 sm:p-5">
-        <Hero className="sm:p-10">
-          <h1 className="font-medium text-foreground/85">{t("genTitle")}</h1>
-          <output data-testid="generated" className="mt-6 flex min-h-32 items-center font-mono text-[clamp(1.5rem,4.2vw,2.9rem)] leading-tight break-all">
+      <div className="mx-auto max-w-5xl page space-y-4 p-4 sm:p-6">
+        <PageHeader title={t("genTitle")} />
+        <Hero>
+          <output data-testid="generated" className="flex min-h-32 items-center font-mono text-[clamp(1.5rem,4.2vw,2.9rem)] leading-tight break-all">
             <span>{letters}</span>
           </output>
           <div className="mt-6 flex flex-wrap items-center gap-2">
-            <Button size="lg" className="rounded-xl bg-white text-[#2a1330] hover:bg-white/90" onClick={() => copy(password, t("password"), autoClear)}>
+            <Button size="lg" onClick={() => copy(password, t("password"), autoClear)}>
               <Copy /> {t("copy")}
             </Button>
-            <Button size="lg" variant="secondary" className="rounded-xl bg-white/15 hover:bg-white/25" onClick={() => update({})}>
+            <Button size="lg" variant="secondary" onClick={() => update({})}>
               <RefreshCw /> {t("another")}
             </Button>
             <span className="ml-auto text-sm text-foreground/85">{t("bits", { n: strength(password).bits })}</span>
           </div>
         </Hero>
-        <section className="panel rounded-3xl p-5 sm:p-7">
+        <section className="panel rounded-2xl p-5 sm:p-7">
           <div className="mb-5 flex items-end justify-between">
             <span id="length-label" className="font-medium">{t("length")}</span>
-            <span className="font-display text-3xl font-medium text-primary">{options.length}</span>
+            <span className="text-3xl font-semibold text-primary">{options.length}</span>
           </div>
           <Slider aria-labelledby="length-label" min={8} max={64} value={[options.length]} onValueChange={([length]) => update({ length })} />
         </section>
@@ -62,7 +62,7 @@ export function Generator({ onUse, autoClear }: { onUse?: (password: string) => 
             <Label
               key={key}
               htmlFor={`gen-${key}`}
-              className={cn("flex cursor-pointer items-center justify-between rounded-3xl border p-5 leading-snug font-normal transition-colors", options[key] ? "border-primary/30 bg-linear-145 from-primary/15 to-rose/5" : "bg-card/40 text-muted-foreground")}
+              className={cn("flex cursor-pointer items-center justify-between rounded-2xl border p-5 leading-snug font-normal transition-colors", options[key] ? "border-primary/30 bg-primary/5" : "bg-card/40 text-muted-foreground")}
             >
               {t(label)}
               <Switch id={`gen-${key}`} checked={options[key]} onCheckedChange={(v) => update({ [key]: v })} />

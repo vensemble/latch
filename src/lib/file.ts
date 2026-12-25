@@ -12,7 +12,9 @@ export const pickNewFile = (suggestedName = "passwords.latch") =>
 export const pickExistingFile = async () =>
   (await window.showOpenFilePicker({ id: "latch", startIn: "documents", types: types() }))[0]
 
-export async function ensureAccess(handle: FileSystemFileHandle): Promise<boolean> {
+export const pickFolder = () => window.showDirectoryPicker({ id: "latch-backups", mode: "readwrite" })
+
+export async function ensureAccess(handle: FileSystemFileHandle | FileSystemDirectoryHandle): Promise<boolean> {
   const mode = { mode: "readwrite" } as const
   return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted"
 }
@@ -69,6 +71,10 @@ function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReque
 
 // If IndexedDB is unavailable (private mode), the file is simply not remembered.
 export const rememberHandle = (h: FileSystemFileHandle) => store("readwrite", (s) => s.put(h, "last")).catch(() => {})
+export const rememberFolder = (h: FileSystemDirectoryHandle) => store("readwrite", (s) => s.put(h, "backups")).catch(() => {})
+export const forgetFolder = () => store("readwrite", (s) => s.delete("backups")).catch(() => {})
+export const recallFolder = () =>
+  store<FileSystemDirectoryHandle | undefined>("readonly", (s) => s.get("backups")).catch(() => undefined)
 export const forgetHandle = () => store("readwrite", (s) => s.delete("last")).catch(() => {})
 export const recallHandle = () =>
   store<FileSystemFileHandle | undefined>("readonly", (s) => s.get("last")).catch(() => undefined)

@@ -1,5 +1,6 @@
-import { Fingerprint, LoaderCircle, TriangleAlert } from "lucide-react"
+import { Fingerprint, TriangleAlert } from "lucide-react"
 import { useState, type FormEvent } from "react"
+import { Busy } from "@/components/busy"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -12,7 +13,7 @@ import { cn } from "@/lib/utils"
 export function ErrorText({ children }: { children: string }) {
   if (!children) return null
   return (
-    <p role="alert" className="flex animate-in gap-2 rounded-xl bg-destructive/15 px-3.5 py-2.5 text-sm text-[#ffb3bd] fade-in slide-in-from-top-1">
+    <p role="alert" className="page flex gap-2 rounded-xl bg-destructive/15 px-3.5 py-2.5 text-sm text-[#ffb3bd]">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
       {children}
     </p>
@@ -42,7 +43,7 @@ export function CodeInput({ value, onChange, id, autoFocus }: { value: string; o
               i === Math.min(value.length, 5) && "group-focus-within:border-primary group-focus-within:ring-3 group-focus-within:ring-primary/30",
             )}
           >
-            {value[i] && <span className="animate-in duration-150 zoom-in-50 fade-in">{value[i]}</span>}
+            {value[i]}
           </span>
         ))}
       </div>
@@ -105,8 +106,8 @@ export function ProofForm({ method, action, submitLabel, onProve, onTyping }: {
         </div>
       ) : null}
       <ErrorText>{action.error}</ErrorText>
-      <Button size="lg" className="h-12 w-full rounded-2xl" disabled={!ready || action.busy}>
-        {action.busy ? <LoaderCircle className="animate-spin" /> : !recovery && method === "passkey" && <Fingerprint />}
+      <Button size="lg" className="h-12 w-full rounded-xl" disabled={!ready || action.busy}>
+        {action.busy ? <Busy /> : !recovery && method === "passkey" && <Fingerprint />}
         {!recovery && method === "passkey" ? t("usePasskey") : submitLabel}
       </Button>
       <Button

@@ -21,7 +21,7 @@ The website is served from GitHub Pages. Your passwords are not: they live in a 
 
 ## It checks itself first
 
-Every visit starts with five live checks. The lock opens only as they pass: one of them really tries to make a request and confirms that your browser blocked it. When you create a vault, Latch encrypts it, writes it to your disk and reads it back before telling you it's done.
+Every visit starts with five live checks. One of them really tries to make a request and confirms that your browser blocked it. When you create a vault, Latch encrypts it, writes it to your disk and reads it back before telling you it's done.
 
 <table>
   <tr>
@@ -48,6 +48,53 @@ After the master password, Latch can ask for something only you have.
 Both come with a recovery code for when the phone or key is lost. Copies of the file made before turning this on still open without the second step.
 
 <img src="docs/screenshots/settings.png" alt="Settings with two-step sign-in">
+
+## Backups, export and import
+
+| | What you get | Protected by |
+| --- | --- | --- |
+| **Automatic backups** | A dated copy of the vault every day, in a folder you choose. The 10 newest are kept. | The same keys as the vault |
+| **Encrypted export** | A separate vault file with everything in it | A password you set for that file |
+| **Readable JSON** | Structured text with ISO dates, tag names, item history and the trash | **Nothing.** Latch warns you first |
+
+Both exports ask for the master password. Imports show what is inside before anything changes, then add the items to your vault or replace its contents. Encrypted files are authenticated, and JSON carries a SHA-256 checksum, so a damaged file is refused. The checksum catches accidents and casual edits; it is not a signature.
+
+<img src="docs/screenshots/export.png" alt="Export dialog with the warning about readable files">
+
+<details>
+<summary>JSON format</summary>
+
+```json
+{
+  "format": "latch-export",
+  "version": 1,
+  "exportedAt": "2026-01-31T10:00:00.000Z",
+  "itemCount": 1,
+  "items": [
+    {
+      "id": "…",
+      "type": "login",
+      "title": "GitHub",
+      "username": "alex@example.com",
+      "password": "…",
+      "url": "https://github.com",
+      "notes": "",
+      "favorite": false,
+      "tags": ["Work"],
+      "createdAt": "2026-01-01T10:00:00.000Z",
+      "updatedAt": "2026-01-20T10:00:00.000Z",
+      "passwordChangedAt": "2026-01-20T10:00:00.000Z",
+      "history": [{ "changedAt": "2026-01-20T10:00:00.000Z", "previous": { "password": "…" } }]
+    }
+  ],
+  "trash": [],
+  "tags": [{ "name": "Work", "color": 0 }],
+  "settings": { "autoLockMinutes": 5, "clearClipboard": true, "lockOnHide": false },
+  "sha256": "…"
+}
+```
+
+</details>
 
 ## Screenshots
 
@@ -79,13 +126,16 @@ Both come with a recovery code for when the phone or key is lost. Copies of the 
 ## Features
 
 - **Overview** with password health, recent items and the live privacy checks
-- **Logins, cards and notes** with search (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and favorites
+- **Logins, cards and notes** with search (<kbd>Ctrl</kbd>+<kbd>K</kbd>), sorting, favorites and filters for weak, reused and old passwords
+- **Item history**: the last 20 changes of every item, with one-click restore
+- **Trash** that keeps deleted items for 30 days
 - **Two-step sign-in** with an authenticator app or a passkey
 - **Fast with big vaults**: only the rows on screen are drawn, so thousands of items open at once
 - **Colored tags** for any item, with their own sections in the sidebar
 - **Drawn payment cards** that recognise Visa, Mastercard, Maestro, Amex, Discover and UnionPay, and notice a mistyped number
 - **English and Ukrainian**, chosen from your browser or with a switch
 - **Automatic saving** straight to your vault file
+- **Backups, export and import**, encrypted or as readable JSON
 - **CSV import** from Chrome, Edge, Firefox, NordPass and Bitwarden, with folders turned into tags
 - **Auto-lock** after inactivity or when you leave the tab, and a clipboard that clears itself after 30 seconds
 - **Conflict detection**: if the file was changed in another window, Latch asks which version to keep
@@ -133,8 +183,10 @@ flowchart LR
 **While you use it**
 
 - The encryption key is held as a non-extractable `CryptoKey`, which page code can use but not read.
-- Repeated wrong passwords in the page cost a growing wait, and revealed secrets hide themselves after 20 seconds.
-- The browser remembers only a handle to your file and your language, never the contents.
+- Repeated wrong passwords in the page cost a growing wait, up to 5 minutes, that survives a reload. This only slows down someone at your keyboard: it does nothing for a copied file. Also, revealed secrets hide themselves after 20 seconds.
+- The browser remembers only links to your file and backup folder, your language and a count of wrong passwords, never the contents.
+- Every save is read back from the disk before Latch says it is saved.
+- There are no cookies or accounts, so cross-site request forgery has nothing to act on.
 
 <details>
 <summary>File format</summary>
@@ -171,6 +223,9 @@ The whole header is authenticated as additional data.
 - A weak master password. Anyone holding the file can guess offline, so length matters most.
 - If someone learns your master password, you can't change it. Create a new vault and update the passwords stored in the old one.
 - If you use a passkey and lose both it and the recovery code, the vault can't be opened.
+- A readable JSON export is plain text. Delete it when you're done; an ordinary delete may leave traces on the disk.
+- JavaScript can't reliably erase text from memory, so traces of an open vault may stay there until the tab is closed.
+- Item history and the trash keep old passwords in the vault file, encrypted like everything else.
 - Malware or a malicious browser extension can read a vault while it is unlocked.
 - The code is loaded from GitHub Pages, so whoever controls this repository controls the site.
 - Windows clipboard history (<kbd>Win</kbd>+<kbd>V</kbd>), if enabled, may keep copied passwords.
@@ -185,4 +240,4 @@ npm test         # encryption, two-step, storage and import tests
 npm run deploy   # build and publish to the gh-pages branch
 ```
 
-Built with [shadcn/ui](https://ui.shadcn.com), [Magic UI](https://magicui.design) and [React Bits](https://reactbits.dev).
+Built with [shadcn/ui](https://ui.shadcn.com). Found a security problem? See [SECURITY.md](SECURITY.md).

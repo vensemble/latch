@@ -1,5 +1,5 @@
 import { decryptWithKey, deriveKey, encryptVault, newKdf, parseFile, passwordKey } from "./crypto"
-import { recallHandle } from "./file"
+import { recallFolder, recallHandle } from "./file"
 import type { Key } from "./i18n"
 
 export interface Check {
@@ -82,8 +82,9 @@ export const CHECKS: Check[] = [
     label: "checkStorage",
     problem: "checkStorageBad",
     run: async () => {
-      const saved: unknown = await recallHandle()
-      return saved === undefined || (typeof FileSystemFileHandle !== "undefined" && saved instanceof FileSystemFileHandle)
+      const saved: unknown[] = [await recallHandle(), await recallFolder()]
+      // Only links to a file and a folder may be here, never contents.
+      return saved.every((h) => h === undefined || (typeof FileSystemHandle !== "undefined" && h instanceof FileSystemHandle))
     },
   },
   { id: "crypto", label: "checkCrypto", problem: "checkCryptoBad", run: encryptionWorks },

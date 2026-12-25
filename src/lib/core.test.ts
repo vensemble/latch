@@ -11,7 +11,9 @@ import * as disk from "./file"
 import { setLang, t } from "./i18n"
 import { derive } from "./kdf"
 import { newTotpSecret, totp, verifyTotp } from "./totp"
-import { emptyVault, matches, newItem, parseVault, safeUrl, type LoginItem } from "./vault"
+import { countMiss, resetAttempts, secondsToWait } from "./attempts"
+import { fromExport, merge, toExport } from "./transfer"
+import { emptyVault, HISTORY_LIMIT, matches, newItem, parseVault, recordChange, safeUrl, type Item, type LoginItem, type VaultData } from "./vault"
 
 // The real cost (256 MiB) would make every test wait. The browser scenarios run with the real one.
 vi.mock("./kdf-cost", () => ({
@@ -118,6 +120,76 @@ describe("authenticator codes", () => {
       expect(fromBase32(toBase32(bytes))).toEqual(bytes)
     }
     expect(fromBase32("mfrg-g2 1o")).toEqual(fromBase32("MFRGG2IO"))
+  })
+})
+
+describe("history, export and import", () => {
+  const login = (patch: object = {}) => ({ ...newItem("login"), title: "Mail", username: "me", password: "first", ...patch }) as LoginItem
+  const vault = (...items: Item[]): VaultData => ({ ...emptyVault(), items })
+
+  it("keeps the previous values of changed fields only, newest first, up to the limit", () => {
+    let item: Item = login()
+    item = recordChange(item, { ...item, password: "second" } as Item, 1000)
+    expect(item).toMatchObject({ updatedAt: 1000, passwordChangedAt: 1000, history: [{ at: 1000, was: { password: "first" } }] })
+    expect(recordChange(item, { ...item, favorite: true }, 2000).history).toHaveLength(1)
+    for (let i = 0; i < 40; i++) item = recordChange(item, { ...item, notes: String(i) }, 3000 + i)
+    expect(item.history).toHaveLength(HISTORY_LIMIT)
+    expect(item.history[0].was).toEqual({ notes: "38" })
+    expect(parseVault(JSON.parse(JSON.stringify(vault(item)))).items[0]).toEqual(item)
+  })
+
+  it("empties the trash after 30 days", () => {
+    const day = 24 * 3600 * 1000
+    const trash = [1, 31].map((d) => ({ ...newItem("note"), deletedAt: Date.now() - d * day }))
+    expect(parseVault({ ...emptyVault(), trash }).trash.map((i) => i.id)).toEqual([trash[0].id])
+  })
+
+  it("round-trips everything through readable JSON", async () => {
+    const tag = { id: "t1", name: "\u0420\u043e\u0431 & <b>", color: 3 }
+    const items = [recordChange(login({ tags: ["t1"], notes: 'line\n"quote" 🔑' }), login({ password: "second" })), { ...newItem("card", ["t1"]), number: "4111", favorite: true } as Item, newItem("note")]
+    const data: VaultData = { ...vault(...items), tags: [tag], trash: [{ ...newItem("note"), deletedAt: Date.now() }], appCodes: { secret: "A".repeat(32), recovery: "B".repeat(52) } }
+    const text = await toExport(data)
+    expect(text).toContain('  "exportedAt": "20')
+    expect(text).not.toContain("A".repeat(32))
+    const back = await fromExport(text)
+    const strip = (d: VaultData) => ({ ...d, appCodes: null, tags: d.tags.map((x) => x.name), items: d.items.map((i) => ({ ...i, tags: i.tags.map((id) => d.tags.find((x) => x.id === id)!.name) })) })
+    expect(strip(back)).toEqual(strip(data))
+  })
+
+  it("refuses damaged, edited and foreign files", async () => {
+    const text = await toExport(vault(login()))
+    await expect(fromExport(text.replace("first", "f1rst"))).rejects.toThrow("damaged or edited")
+    await expect(fromExport(text.slice(0, -20))).rejects.toThrow(BadFileError)
+    for (const junk of ["null", "[]", "{}", '{"format":"other"}']) await expect(fromExport(junk), junk).rejects.toThrow(BadFileError)
+  })
+
+  it("merges without losing or duplicating anything", () => {
+    const [a, b, c] = [login({ title: "a" }), login({ title: "b" }), login({ title: "c" })]
+    const newer = { ...a, password: "newer", updatedAt: a.updatedAt + 5 }
+    const older = { ...b, password: "older", updatedAt: b.updatedAt - 5 }
+    const copyOfB = { ...b, id: "other-id" }
+    const current = { ...vault(a, b), tags: [{ id: "x", name: "Work", color: 0 }], trash: [{ ...c, deletedAt: 1 }] }
+    const r = merge(current, { ...vault(newer, older, copyOfB, { ...c, tags: ["y"] }), tags: [{ id: "y", name: "work", color: 1 }] })
+    expect(r).toMatchObject({ added: 1, updated: 1, same: 2 })
+    expect(r.data.items.map((i) => (i as LoginItem).password)).toEqual(["newer", "first", "first"])
+    expect(r.data.items[0].history[0].was).toEqual({ password: "first" })
+    expect(r.data.items[2].tags).toEqual(["x"])
+    expect(r.data.trash).toEqual([])
+    expect(r.data.tags).toHaveLength(1)
+  })
+})
+
+describe("guess limiter", () => {
+  it("waits longer after each miss and resets", async () => {
+    resetAttempts()
+    countMiss(5000)
+    expect(secondsToWait(4000)).toBe(0) // The first misses cost nothing, whatever the clock says.
+    resetAttempts()
+    const waits = Array.from({ length: 12 }, () => (countMiss(0), secondsToWait(0)))
+    expect(waits.slice(0, 5)).toEqual([0, 0, 5, 10, 20])
+    expect(waits.at(-1)).toBe(300)
+    resetAttempts()
+    expect(secondsToWait(0)).toBe(0)
   })
 })
 
@@ -240,6 +312,7 @@ describe("csv and urls", () => {
 describe("session", () => {
   let content = new Uint8Array()
   let failWith: string | null = null
+  let corrupt = false
   const handle = {
     name: "t.latch",
     queryPermission: async () => "granted",
@@ -248,7 +321,7 @@ describe("session", () => {
     createWritable: async () => {
       if (failWith) throw new DOMException("", failWith)
       let buf = new Uint8Array()
-      return { write: async (b: Uint8Array<ArrayBuffer>) => void (buf = b.slice()), close: async () => void (content = buf), abort: async () => {} }
+      return { write: async (b: Uint8Array<ArrayBuffer>) => void (buf = b.slice()), close: async () => void (content = corrupt ? buf.slice(1) : buf), abort: async () => {} }
     },
   } as unknown as FileSystemFileHandle
 
@@ -340,6 +413,58 @@ describe("session", () => {
     await s.lock()
     await s.unlock(PW)
     expect(titles(s)).toEqual(["old"])
+  })
+
+  it("reports a problem instead of claiming success when the disk returns something else", async () => {
+    const { s } = await opened()
+    corrupt = true
+    add(s, "x")
+    await s.save()
+    expect(s.getState()).toMatchObject({ dirty: true, problem: "unknown" })
+    corrupt = false
+    await s.save(true)
+    expect(s.getState()).toMatchObject({ dirty: false, problem: null })
+  })
+
+  it("checks the master password without locking", async () => {
+    const { s } = await opened()
+    await s.verifyPassword(PW)
+    await expect(s.verifyPassword("nope")).rejects.toThrow("Wrong master password")
+    expect(s.getState().status).toBe("unlocked")
+  })
+
+  it("keeps the ten newest backups, spares other files, and opens them with the current key", async () => {
+    const files = new Map<string, Uint8Array<ArrayBuffer>>([["photo.jpg", new Uint8Array(3)], ["t-2001-01-01-000000.latch", new Uint8Array(9)]])
+    const fileHandle = (name: string) => ({
+      kind: "file", name,
+      getFile: async () => ({ size: files.get(name)!.length, arrayBuffer: async () => files.get(name)!.slice().buffer }),
+      createWritable: async () => ({ write: async (b: Uint8Array<ArrayBuffer>) => void files.set(name, b.slice()), close: async () => {}, abort: async () => {} }),
+    })
+    const dir = {
+      kind: "directory", name: "Backups", queryPermission: async () => "granted", requestPermission: async () => "granted",
+      getFileHandle: async (name: string) => fileHandle(name),
+      removeEntry: async (name: string) => void files.delete(name),
+      async *values() { for (const name of [...files.keys()]) yield fileHandle(name) },
+    } as unknown as FileSystemDirectoryHandle
+    const { s } = await opened()
+    vi.spyOn(await import("./file"), "pickFolder").mockResolvedValue(dir)
+    add(s, "kept")
+    await s.save()
+    const { writeBackup } = await import("./backup")
+    for (let d = 1; d <= 12; d++) await writeBackup(dir, "t.latch", content, new Date(2020, 0, d))
+    await s.chooseBackupFolder()
+    expect(s.getState().backup).toMatchObject({ folder: "Backups", ok: true })
+    const list = await s.backups()
+    // Ten of ours, plus the unreadable one that is not ours to delete.
+    expect(list).toHaveLength(11)
+    expect(files.has("photo.jpg") && files.has("t-2001-01-01-000000.latch")).toBe(true)
+    expect(Date.now() - list[0].time).toBeLessThan(120_000)
+    const copy = await s.openWithCurrentKey(files.get(list[0].name)!)
+    expect(copy?.items.map((i) => i.title)).toEqual(["kept"])
+    files.clear()
+    await s.save()
+    expect(await s.backup()).toBe(true)
+    expect(files.size).toBe(0)
   })
 
   describe("two-step sign-in", () => {

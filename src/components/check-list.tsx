@@ -1,5 +1,5 @@
 import { Check, X } from "lucide-react"
-import { motion } from "motion/react"
+import { Busy } from "@/components/busy"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -17,14 +17,12 @@ export function CheckList({ rows, className }: {
               "grid size-6 shrink-0 place-items-center rounded-full border transition-colors",
               state === "ok" && "border-transparent bg-good/20 text-good",
               state === "failed" && "border-transparent bg-destructive/25 text-[#ff8b9a]",
-              state === "running" && "animate-spin border-2 border-primary border-t-transparent",
+              state === "running" && "border-transparent text-primary",
             )}
           >
-            {(state === "ok" || state === "failed") && (
-              <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 18 }}>
-                {state === "ok" ? <Check className="size-3.5" strokeWidth={3} /> : <X className="size-3.5" strokeWidth={3} />}
-              </motion.span>
-            )}
+            {state === "running" && <Busy className="scale-75" />}
+            {state === "ok" && <Check className="size-3.5" strokeWidth={3} />}
+            {state === "failed" && <X className="size-3.5" strokeWidth={3} />}
           </span>
           {label}
           {state === "failed" && <span className="sr-only">{t("failed")}</span>}

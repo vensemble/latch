@@ -164,10 +164,12 @@ function checkKdf(kdf: Kdf) {
     throw new BadFileError(t("errDamaged"))
 }
 
+export const isVaultFile = (bytes: Uint8Array) => MAGIC.every((b, i) => bytes[i] === b)
+
+/** File size is limited where files are read (see file.ts). */
 export function parseFile(bytes: Bytes): VaultFile {
-  if (bytes.length > MAX_FILE_SIZE) throw new BadFileError(t("errNotVault"))
   if (bytes[0] === 0x7b) return parseV1(bytes)
-  if (!MAGIC.every((b, i) => bytes[i] === b)) throw new BadFileError(t("errNotVault"))
+  if (!isVaultFile(bytes)) throw new BadFileError(t("errNotVault"))
   const version = bytes[5]
   if (version !== 2 && version !== 3) throw new BadFileError(t("errNewer"))
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)

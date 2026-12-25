@@ -1,5 +1,4 @@
 import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react"
-import { motion } from "motion/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { CheckList } from "@/components/check-list"
 import { Dial } from "@/components/dial"
@@ -18,8 +17,8 @@ export function SecurityCheck({ onDone }: { onDone: () => void }) {
 
   const run = useCallback(async () => {
     setResults({})
-    const all = await runChecks(200, setResults)
-    if (Object.values(all).every(Boolean)) setTimeout(onDone, 600)
+    const all = await runChecks(80, setResults)
+    if (Object.values(all).every(Boolean)) setTimeout(onDone, 350)
   }, [onDone])
 
   useEffect(() => {
@@ -29,21 +28,19 @@ export function SecurityCheck({ onDone }: { onDone: () => void }) {
   }, [run])
 
   return (
-    <motion.main
-      exit={{ opacity: 0, scale: 1.04 }}
-      transition={{ duration: 0.35 }}
+    <main
       className="dusk relative grid min-h-dvh place-items-center px-6 py-10"
     >
       <LangSwitch className="absolute top-6 right-6 sm:right-10" />
       <div className="flex w-full max-w-sm flex-col items-center">
-        <Dial progress={passed} busy={!finished} className="w-64 sm:w-80">
+        <Dial progress={passed} className="w-48 sm:w-56">
           {finished && failed.length ? (
-            <ShieldAlert className="size-11 text-[#ff8b9a]" />
+            <ShieldAlert className="size-9 text-[#ff8b9a]" />
           ) : (
-            <ShieldCheck className={finished ? "size-11 text-primary" : "size-11 text-muted-foreground"} />
+            <ShieldCheck className={finished ? "size-9 text-primary" : "size-9 text-muted-foreground"} />
           )}
         </Dial>
-        <h1 role="status" className="mt-8 text-center font-display text-2xl font-medium tracking-tight">
+        <h1 role="status" className="mt-8 text-center text-2xl font-semibold tracking-tight">
           {!finished ? t("checking") : failed.length ? t("checkFail") : t("checkOk")}
         </h1>
         <CheckList
@@ -70,6 +67,6 @@ export function SecurityCheck({ onDone }: { onDone: () => void }) {
           </div>
         )}
       </div>
-    </motion.main>
+    </main>
   )
 }

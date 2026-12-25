@@ -1,9 +1,8 @@
-import { AnimatePresence, MotionConfig } from "motion/react"
 import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { Toaster } from "sonner"
+import { ErrorBoundary } from "@/components/error-boundary"
 import { LockScreen } from "@/components/lock-screen"
 import { SecurityCheck } from "@/components/security-check"
-import { TooltipProvider } from "@/components/ui/tooltip"
 import { useLang } from "@/lib/i18n"
 import { VaultSession } from "@/lib/session"
 
@@ -31,28 +30,26 @@ export default function App() {
   }, [state.dirty])
 
   return (
-    <MotionConfig reducedMotion="user">
-      <TooltipProvider delayDuration={300}>
-        <AnimatePresence mode="wait">
+    <>
+      <ErrorBoundary onCrash={() => void session.lock()}>
           {!checked || state.status === "loading" ? (
-            <SecurityCheck key="check" onDone={finishCheck} />
+            <SecurityCheck onDone={finishCheck} />
           ) : state.status === "unlocked" && state.data ? (
-            <Suspense key="vault" fallback={<div className="dusk h-dvh" />}>
+            <Suspense fallback={<div className="dusk h-dvh" />}>
               <VaultScreen session={session} state={state} data={state.data} />
             </Suspense>
           ) : (
-            <LockScreen key="lock" session={session} state={state} />
+            <LockScreen session={session} state={state} />
           )}
-        </AnimatePresence>
+      </ErrorBoundary>
         <Toaster
           theme="dark"
-          position="bottom-center"
+          position="bottom-right"
           mobileOffset={{ bottom: 84 }}
           toastOptions={{
             style: { fontFamily: "inherit", background: "var(--popover)", border: "1px solid var(--border)", color: "var(--foreground)", borderRadius: "1rem" },
           }}
         />
-      </TooltipProvider>
-    </MotionConfig>
+    </>
   )
 }
