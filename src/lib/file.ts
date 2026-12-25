@@ -1,0 +1,67 @@
+/** Access to the file on disk. IndexedDB only holds a handle to the file, never its contents. */
+export const canUseDisk = typeof window !== "undefined" && "showSaveFilePicker" in window
+
+const types = [{ description: "Latch vault", accept: { "application/x-latch": [".latch"] as `.${string}`[] } }]
+
+export const pickNewFile = (suggestedName = "passwords.latch") =>
+  window.showSaveFilePicker({ id: "latch", startIn: "documents", suggestedName, types })
+
+export const pickExistingFile = async () =>
+  (await window.showOpenFilePicker({ id: "latch", startIn: "documents", types }))[0]
+
+export async function ensureAccess(handle: FileSystemFileHandle): Promise<boolean> {
+  const mode = { mode: "readwrite" } as const
+  return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted"
+}
+
+export const readText = async (handle: FileSystemFileHandle) => (await handle.getFile()).text()
+
+/** The browser writes to a temp file and swaps it in on close(), so a crash midway can't corrupt the vault. */
+export async function writeText(handle: FileSystemFileHandle, text: string): Promise<void> {
+  const stream = await handle.createWritable()
+  try {
+    await stream.write(text)
+  } catch (e) {
+    await stream.abort().catch(() => {})
+    throw e
+  }
+  await stream.close()
+}
+
+export function downloadText(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }))
+  const a = document.createElement("a")
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError"
+
+function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("latch", 1)
+    open.onupgradeneeded = () => open.result.createObjectStore("handles")
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction("handles", mode)
+      const req = run(tx.objectStore("handles"))
+      tx.oncomplete = () => {
+        db.close()
+        resolve(req.result)
+      }
+      tx.onabort = tx.onerror = () => {
+        db.close()
+        reject(tx.error)
+      }
+    }
+  })
+}
+
+// If IndexedDB is unavailable (private mode), the file is simply not remembered.
+export const rememberHandle = (h: FileSystemFileHandle) => store("readwrite", (s) => s.put(h, "last")).catch(() => {})
+export const forgetHandle = () => store("readwrite", (s) => s.delete("last")).catch(() => {})
+export const recallHandle = () =>
+  store<FileSystemFileHandle | undefined>("readonly", (s) => s.get("last")).catch(() => undefined)
