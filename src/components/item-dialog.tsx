@@ -45,7 +45,7 @@ export function ItemDialog({ item, isNew, onSave, onClose }: {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="bg-card max-h-[92dvh] overflow-y-auto sm:max-w-md"
+        className="bg-card rounded-3xl max-h-[92dvh] overflow-y-auto sm:max-w-md"
         onInteractOutside={(e) => draft !== item && e.preventDefault()}
       >
         <DialogHeader>

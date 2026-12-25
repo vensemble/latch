@@ -121,7 +121,7 @@ describe("session", () => {
     vi.spyOn(d, "pickExistingFile").mockResolvedValue(handle)
     const { VaultSession: Fresh } = await import("./session")
     const s = new Fresh() as VaultSession
-    await s.create(PW)
+    ;(await s.create(PW))()
     return { s, Fresh }
   }
 
@@ -164,15 +164,18 @@ describe("session", () => {
     expect(titles(s)).toEqual(["theirs"])
   })
 
-  it("changes the master password", async () => {
-    const { s } = await opened()
-    add(s, "x")
-    await s.save()
-    await expect(s.changePassword("nope", PW + "2")).rejects.toThrow("Wrong master")
-    await s.changePassword(PW, PW + "2")
-    await s.lock()
-    await expect(s.unlock(PW)).rejects.toThrow("Wrong master")
-    await s.unlock(PW + "2")
-    expect(titles(s)).toEqual(["x"])
+  it("creates in order, verifies the file, and unlocks only when told to", async () => {
+    const { Fresh } = await opened()
+    const s = new Fresh() as VaultSession
+    const steps: string[] = []
+    const open = await s.create(PW, async (step) => void steps.push(step))
+    expect(steps).toEqual(["key", "encrypt", "write", "verify"])
+    expect(s.getState().data).toBeNull()
+    open()
+    expect(s.getState()).toMatchObject({ status: "unlocked", dirty: false })
+  })
+
+  it("has no way to change the master password", () => {
+    expect("changePassword" in VaultSession.prototype).toBe(false)
   })
 })

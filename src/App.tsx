@@ -1,14 +1,17 @@
-import { MotionConfig } from "motion/react"
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { AnimatePresence, MotionConfig } from "motion/react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { Toaster } from "sonner"
 import { LockScreen } from "@/components/lock-screen"
+import { SecurityCheck } from "@/components/security-check"
 import { VaultScreen } from "@/components/vault-screen"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { VaultSession } from "@/lib/session"
 
 export default function App() {
   const [session] = useState(() => new VaultSession())
+  const [checked, setChecked] = useState(false)
   const state = useSyncExternalStore(session.subscribe, session.getState)
+  const finishCheck = useCallback(() => setChecked(true), [])
 
   useEffect(() => void session.init(), [session])
 
@@ -22,15 +25,22 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={300}>
-        {state.status === "unlocked" && state.data ? (
-          <VaultScreen session={session} state={state} data={state.data} />
-        ) : state.status !== "loading" ? (
-          <LockScreen session={session} state={state} />
-        ) : null}
+        <AnimatePresence mode="wait">
+          {!checked || state.status === "loading" ? (
+            <SecurityCheck key="check" onDone={finishCheck} />
+          ) : state.status === "unlocked" && state.data ? (
+            <VaultScreen key="vault" session={session} state={state} data={state.data} />
+          ) : (
+            <LockScreen key="lock" session={session} state={state} />
+          )}
+        </AnimatePresence>
         <Toaster
           theme="dark"
           position="bottom-center"
-          toastOptions={{ style: { fontFamily: "inherit", background: "var(--popover)", border: "1px solid var(--border)", color: "var(--foreground)" } }}
+          mobileOffset={{ bottom: 84 }}
+          toastOptions={{
+            style: { fontFamily: "inherit", background: "var(--popover)", border: "1px solid var(--border)", color: "var(--foreground)", borderRadius: "1rem" },
+          }}
         />
       </TooltipProvider>
     </MotionConfig>

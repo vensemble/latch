@@ -2,6 +2,7 @@ import { decryptWithKey, deriveKey, encryptVault, newKdf, openVault, parseEnvelo
 import * as disk from "./file"
 import { emptyVault, parseVault, type VaultData } from "./vault"
 
+export type CreateStep = "key" | "encrypt" | "write" | "verify"
 export type SaveProblem = "conflict" | "permission" | "missing" | "unknown"
 
 export interface SessionState {
@@ -68,19 +69,30 @@ export class VaultSession {
     this.set({ ...initial, status: "locked", fileName: handle.name })
   }
 
-  async create(password: string) {
+  /**
+   * Creates the vault file and proves it opens before reporting success.
+   * Returns a function that unlocks the new vault, so the UI can show its confirmation first.
+   */
+  async create(password: string, onStep: (step: CreateStep, fileName: string) => Promise<void> = async () => {}) {
     // Open the file picker before the slow KDF, while the user's click still counts.
     const handle = disk.canUseDisk ? await disk.pickNewFile() : null
+    const fileName = handle?.name ?? "passwords.latch"
+    await onStep("key", fileName)
     const kdf = newKdf()
     const key = await deriveKey(password, kdf)
+    await onStep("encrypt", fileName)
     const data = emptyVault()
     const text = await encryptVault(data, key, kdf)
-    if (handle) {
-      await disk.writeText(handle, text)
-      await disk.rememberHandle(handle)
-    } else disk.downloadText("passwords.latch", text)
-    Object.assign(this, { handle, key, kdf, text, diskText: text })
-    this.set({ ...initial, status: "unlocked", fileName: handle?.name ?? "passwords.latch", data, manual: !handle })
+    await onStep("write", fileName)
+    if (handle) await disk.writeText(handle, text)
+    else disk.downloadText(fileName, text)
+    await onStep("verify", fileName)
+    parseVault(await decryptWithKey(handle ? await disk.readText(handle) : text, key))
+    if (handle) await disk.rememberHandle(handle)
+    return () => {
+      Object.assign(this, { handle, key, kdf, text, diskText: text })
+      this.set({ ...initial, status: "unlocked", fileName, data, manual: !handle })
+    }
   }
 
   async pick() {
@@ -163,7 +175,7 @@ export class VaultSession {
       const text = await disk.readText(this.handle)
       const { kdf } = parseEnvelope(text)
       if (kdf.salt !== this.kdf?.salt) {
-        // The master password was changed in another window: the old key won't work.
+        // The file was replaced by a vault with a different key: ours won't open it.
         this.drop()
         this.set({ dirty: false, problem: null })
         return
@@ -188,21 +200,6 @@ export class VaultSession {
         this.text = await encryptVault(this.state.data, this.key, this.kdf)
       this.drop()
     })
-  }
-
-  async changePassword(current: string, next: string) {
-    await this.serial(async () => {
-      const { data } = this.state
-      if (!data || !this.kdf || !this.text) return
-      await decryptWithKey(this.text, await deriveKey(current, this.kdf))
-      const kdf = newKdf()
-      const key = await deriveKey(next, kdf)
-      if (this.state.status !== "unlocked") return
-      this.key = key
-      this.kdf = kdf
-      this.set({ dirty: true })
-    })
-    await this.save()
   }
 
   /** Write the vault to a new place and keep using it. The old file is left alone. */

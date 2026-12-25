@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { copy } from "@/lib/clipboard"
 import { cn } from "@/lib/utils"
-import { safeUrl, subtitle, type Item } from "@/lib/vault"
+import { safeUrl, subtitle, type CardItem, type Item } from "@/lib/vault"
 
 const date = (t: number) => new Date(t).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })
 
@@ -42,6 +42,22 @@ function Row({ label, value, secret, autoClear, children }: {
   )
 }
 
+/** Drawn card. Shows only the last digits, like the list does. */
+function CardArt({ item }: { item: CardItem }) {
+  return (
+    <div className="relative mx-auto flex aspect-[1.586] w-full max-w-sm flex-col justify-between overflow-hidden rounded-3xl bg-linear-120 from-[#ff9468] via-[#c9527f] to-[#4a3c9c] p-6 text-white shadow-2xl shadow-black/50">
+      <div aria-hidden="true" className="absolute -right-16 -bottom-24 size-72 rounded-full border-[26px] border-white/10" />
+      <div aria-hidden="true" className="absolute -right-4 -bottom-12 size-48 rounded-full border-[26px] border-white/10" />
+      <span className="truncate font-display font-medium">{item.title}</span>
+      <span className="relative font-mono text-lg tracking-widest sm:text-xl">•••• •••• •••• {item.number.replace(/\D/g, "").slice(-4) || "••••"}</span>
+      <span className="relative flex justify-between gap-4 text-sm">
+        <span className="truncate">{item.holder}</span>
+        <span className="font-mono">{item.expiry}</span>
+      </span>
+    </div>
+  )
+}
+
 export function ItemDetail({ item, autoClear, onBack, onEdit, onFavorite, onDelete }: {
   item: Item
   autoClear: boolean
@@ -59,7 +75,7 @@ export function ItemDetail({ item, autoClear, onBack, onEdit, onFavorite, onDele
       <div className="flex flex-wrap items-center gap-4">
         <ItemIcon item={item} className="size-14 rounded-2xl text-xl" />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-2xl font-semibold tracking-tight">{item.title}</h2>
+          <h2 className="truncate font-display text-xl font-medium tracking-tight sm:text-2xl">{item.title}</h2>
           <p className="text-muted-foreground truncate text-sm">{subtitle(item)}</p>
         </div>
         <div className="flex gap-1">
@@ -91,11 +107,18 @@ export function ItemDetail({ item, autoClear, onBack, onEdit, onFavorite, onDele
         </div>
       </div>
 
+      {item.type === "card" && <CardArt item={item} />}
+      {item.type === "login" && item.password && (
+        <Button size="lg" className="h-12 w-full" onClick={() => copy(item.password, "Password", autoClear)}>
+          <Copy /> Copy password
+        </Button>
+      )}
+
       <SpotlightCard
         className="!rounded-2xl !px-5 !py-2"
         spotlightColor="#ff9468"
         intensity={0.1}
-        style={{ "--spotlight-card-surface": "var(--card)" } as React.CSSProperties}
+        style={{ "--spotlight-card-surface": "#ffffff08" } as React.CSSProperties}
       >
         {/* Wrapper needed for first: because SpotlightCard inserts its own layers before the content */}
         <div>

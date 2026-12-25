@@ -1,7 +1,7 @@
 import { ChevronRight, ShieldCheck } from "lucide-react"
+import { Dial } from "@/components/dial"
 import { ItemIcon } from "@/components/item-icon"
 import SpotlightCard from "@/components/SpotlightCard"
-import { AnimatedCircularProgressBar } from "@/components/ui/animated-circular-progress-bar"
 import { audit } from "@/lib/password"
 import { subtitle, type Item } from "@/lib/vault"
 
@@ -15,15 +15,13 @@ export function Health({ items, onOpen }: { items: Item[]; onOpen: (id: string) 
   if (!report.total)
     return <p className="text-muted-foreground p-8">Add logins with passwords and their health check will appear here.</p>
   return (
-    <div className="animate-in fade-in mx-auto max-w-3xl space-y-8 p-5 duration-300 sm:p-8">
+    <div className="animate-in fade-in slide-in-from-bottom-3 mx-auto max-w-3xl space-y-8 p-5 duration-500 sm:p-8">
       <div className="flex flex-wrap items-center gap-6">
-        <AnimatedCircularProgressBar
-          value={report.score}
-          gaugePrimaryColor={report.score >= 80 ? "var(--good)" : report.score >= 50 ? "var(--warn)" : "var(--destructive)"}
-          gaugeSecondaryColor="var(--secondary)"
-        />
+        <Dial progress={Math.round(report.score / 20)} className="w-40">
+          <span className="font-display text-xl font-medium">{report.score}</span>
+        </Dial>
         <div className="min-w-56 flex-1">
-          <h2 className="text-2xl font-semibold tracking-tight">Password health</h2>
+          <h2 className="font-display text-2xl font-medium tracking-tight">Password health</h2>
           <p className="text-muted-foreground mt-1 leading-relaxed">
             {report.score}% of passwords are strong and unique. The check runs on your computer.
           </p>
@@ -44,7 +42,7 @@ export function Health({ items, onOpen }: { items: Item[]; onOpen: (id: string) 
             className="!rounded-2xl !p-1.5"
             spotlightColor="#ff9468"
             intensity={0.1}
-            style={{ "--spotlight-card-surface": "var(--card)" } as React.CSSProperties}
+            style={{ "--spotlight-card-surface": "#ffffff08" } as React.CSSProperties}
           >
             {g.list.map((item) => (
               <button key={item.id} onClick={() => onOpen(item.id)} className="hover:bg-accent/60 flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition-colors">

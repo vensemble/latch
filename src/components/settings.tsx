@@ -1,14 +1,12 @@
-import { Download, FolderInput, LoaderCircle, Upload } from "lucide-react"
-import { useRef, useState, type FormEvent } from "react"
+import { Download, FolderInput, LockKeyhole, Upload } from "lucide-react"
+import { useRef } from "react"
 import { toast } from "sonner"
-import { PasswordInput, StrengthMeter } from "@/components/password-input"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { importCsv } from "@/lib/csv"
 import { canUseDisk, isAbort } from "@/lib/file"
-import { masterProblem } from "@/lib/password"
 import type { SessionState, VaultSession } from "@/lib/session"
 import type { Settings as Prefs, VaultData } from "@/lib/vault"
 
@@ -39,10 +37,10 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
   }
 
   return (
-    <div className="animate-in fade-in mx-auto max-w-2xl space-y-10 p-5 duration-300 sm:p-8">
-      <h2 className="text-2xl font-semibold tracking-tight">Settings</h2>
+    <div className="animate-in fade-in mx-auto max-w-2xl slide-in-from-bottom-3 space-y-4 p-5 duration-500 sm:p-8">
+      <h2 className="font-display pb-2 text-2xl font-medium tracking-tight">Settings</h2>
 
-      <section className="space-y-4">
+      <section className="panel space-y-4 rounded-2xl p-5">
         <h3 className="font-medium">Vault file</h3>
         <p className="text-muted-foreground text-sm leading-relaxed">
           Currently open: <span className="text-foreground font-mono">{state.fileName}</span>. Keep a copy on a USB stick or
@@ -76,7 +74,7 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
         <p className="text-muted-foreground text-xs">Supports exports from Chrome, Edge, Firefox, NordPass and Bitwarden.</p>
       </section>
 
-      <section className="space-y-4">
+      <section className="panel space-y-4 rounded-2xl p-5">
         <h3 className="font-medium">Security</h3>
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor="autolock" className="font-normal">
@@ -104,53 +102,18 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
         </div>
       </section>
 
-      <ChangePassword session={session} />
+      <section className="panel flex gap-4 rounded-2xl p-5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
+          <LockKeyhole className="size-5" />
+        </span>
+        <div>
+          <h3 className="font-medium">Master password</h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            It was set when you created this vault and is permanent. Latch has no way to change, reset or recover it.
+          </p>
+        </div>
+      </section>
     </div>
   )
 }
 
-function ChangePassword({ session }: { session: VaultSession }) {
-  const empty = { current: "", next: "", repeat: "" }
-  const [form, setForm] = useState(empty)
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const problem = masterProblem(form.next) ?? (form.next !== form.repeat ? "The new passwords don't match" : "")
-    setError(problem)
-    if (problem) return
-    setBusy(true)
-    try {
-      await session.changePassword(form.current, form.next)
-      setForm(empty)
-      if (session.getState().dirty) toast.warning("Password changed, but the file isn't saved yet")
-      else toast.success("Master password changed", { description: "Older copies of the vault still open with the old password" })
-    } catch {
-      setError("The current master password is wrong")
-    }
-    setBusy(false)
-  }
-  const field = (key: keyof typeof empty, label: string) => (
-    <div className="space-y-2">
-      <Label htmlFor={`cp-${key}`}>{label}</Label>
-      <PasswordInput id={`cp-${key}`} value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-    </div>
-  )
-  return (
-    <form onSubmit={submit} className="max-w-sm space-y-4">
-      <h3 className="font-medium">Change master password</h3>
-      {field("current", "Current")}
-      {field("next", "New")}
-      <StrengthMeter password={form.next} />
-      {field("repeat", "Repeat new")}
-      {error && (
-        <p role="alert" className="text-sm text-[#ff8b9a]">
-          {error}
-        </p>
-      )}
-      <Button disabled={busy || !form.current || !form.next}>
-        {busy && <LoaderCircle className="animate-spin" />} Change password
-      </Button>
-    </form>
-  )
-}

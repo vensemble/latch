@@ -19,29 +19,47 @@
 
 The website is served from GitHub Pages. Your passwords are not: they live in a single `.latch` file, in a folder you pick. There is no account and no server, and one master password is the only way in.
 
+## It checks itself first
+
+Every visit starts with five live checks. The lock opens only as they pass: one of them really tries to make a request and confirms that your browser blocked it. When you create a vault, Latch encrypts it, writes it to your disk and reads it back before telling you it's done.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/check.png" alt="Security checks running on entry"></td>
+    <td width="50%"><img src="docs/screenshots/sealed.png" alt="Confirmation that the vault is stored only on this computer"></td>
+  </tr>
+  <tr>
+    <td align="center">Checks on every visit</td>
+    <td align="center">A new vault, sealed</td>
+  </tr>
+</table>
+
 ## Screenshots
+
+<img src="docs/screenshots/overview.png" alt="Vault overview">
 
 <img src="docs/screenshots/vault.png" alt="Vault with a selected login">
 
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/health.png" alt="Password health report"></td>
-    <td width="50%"><img src="docs/screenshots/generator.png" alt="Password generator"></td>
+    <td width="50%"><img src="docs/screenshots/card.png" alt="Payment card"></td>
   </tr>
   <tr>
     <td align="center"><b>Health</b>: finds weak, reused and old passwords</td>
-    <td align="center"><b>Generator</b>: 8 to 64 characters</td>
+    <td align="center"><b>Card</b>: numbers stay hidden until you ask</td>
   </tr>
 </table>
 
 <div align="center">
   <img src="docs/screenshots/mobile-welcome.png" width="30%" alt="Welcome screen on a phone">
-  <img src="docs/screenshots/mobile-list.png" width="30%" alt="Item list on a phone">
+  <img src="docs/screenshots/mobile-home.png" width="30%" alt="Overview on a phone">
   <img src="docs/screenshots/mobile-vault.png" width="30%" alt="Item details on a phone">
 </div>
 
 ## Features
 
+- **Overview** with password health, recent items and the live privacy checks
 - **Logins, cards and notes** with search (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and favorites
 - **Automatic saving** straight to your vault file
 - **CSV import** from Chrome, Edge, Firefox, NordPass and Bitwarden
@@ -55,7 +73,7 @@ The website is served from GitHub Pages. Your passwords are not: they live in a 
 3. Next time, just enter your master password. The browser may also ask you to confirm access to the file.
 
 > [!WARNING]
-> A forgotten master password can't be recovered. Write it down, and keep a copy of your vault file on another drive.
+> The master password is permanent: it can't be changed or recovered. Write it down, and keep a copy of your vault file on another drive.
 
 | Browser | Saving |
 | --- | --- |
@@ -70,13 +88,14 @@ flowchart LR
   B -->|AES-256-GCM| C[(passwords.latch<br>on your disk)]
 ```
 
-- The key is derived with **Argon2id** (64 MiB, 3 passes, random salt).
+- The key is derived with **Argon2id** (128 MiB, 3 passes, random salt).
 - The whole vault is encrypted with **AES-256-GCM**, using a new IV on every save. Tampering is detected.
 - A Content Security Policy with `connect-src 'none'` blocks network requests from the page's code.
 - The browser remembers only a handle to your file, never its contents.
 
 **What it does not protect against**
 
+- If someone learns your master password, you can't change it. Create a new vault and update the passwords stored in the old one.
 - Malware or a malicious browser extension can read a vault while it is unlocked.
 - The code is loaded from GitHub Pages, so whoever controls this repository controls the site.
 - Windows clipboard history (<kbd>Win</kbd>+<kbd>V</kbd>), if enabled, may keep copied passwords.

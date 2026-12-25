@@ -40,7 +40,7 @@ function fromB64(value: string): Bytes {
 const random = (n: number): Bytes => crypto.getRandomValues(new Uint8Array(n))
 
 export function newKdf(): Kdf {
-  return { name: "argon2id", memoryKiB: 65536, iterations: 3, parallelism: 1, salt: toB64(random(16)) }
+  return { name: "argon2id", memoryKiB: 131072, iterations: 3, parallelism: 1, salt: toB64(random(16)) }
 }
 
 const aad = (k: Kdf) =>
