@@ -84,7 +84,7 @@ export function Health({ data, method, onOpen, onSettings }: {
                 </span>
                 <span className="flex flex-wrap justify-end gap-1.5">
                   {KINDS.filter((k) => kinds.includes(k.id)).map(({ id, color }) => (
-                    <span key={id} className="rounded-full px-2.5 py-0.5 text-xs" style={{ background: `${color}26`, color }}>
+                    <span key={id} className="pop rounded-full px-2.5 py-0.5 text-xs" style={{ background: `${color}26`, color }}>
                       {t(id)}
                     </span>
                   ))}
@@ -97,7 +97,7 @@ export function Health({ data, method, onOpen, onSettings }: {
 
         <section className="panel self-start rounded-2xl p-5">
           <h2 className="font-medium">{t("protection")}</h2>
-          <ul className="mt-4 space-y-3 text-sm">
+          <ul className="stagger mt-4 space-y-3 text-sm">
             {protection.map(([ok, label]) => (
               <li key={label} className="flex items-center gap-3">
                 <span className={cn("grid size-7 shrink-0 place-items-center rounded-full", ok ? "bg-good/20 text-good" : "bg-warn/20 text-warn")}>

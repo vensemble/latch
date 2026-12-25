@@ -107,7 +107,7 @@ function QrCode({ text }: { text: string }) {
     return { size, path: data.flatMap((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : ""))).join("") }
   }, [text])
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR" shapeRendering="crispEdges" className="mx-auto w-52 rounded-2xl bg-white">
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR" shapeRendering="crispEdges" className="unblur mx-auto w-52 rounded-2xl bg-white">
       <path d={path} fill="#1b1026" />
     </svg>
   )
@@ -139,7 +139,7 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
   if (step === "recovery")
     return (
       <Shell title={t("recoveryTitle")} text={t("recoveryText")} onClose={onClose}>
-        <div data-testid="recovery-code" className="grid grid-cols-4 gap-x-2 gap-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5 text-center font-mono text-lg">
+        <div data-testid="recovery-code" className="stagger grid grid-cols-4 gap-x-2 gap-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5 text-center font-mono text-lg">
           {recovery.split("-").map((part, i) => (
             <span key={i}>{part}</span>
           ))}
@@ -172,7 +172,7 @@ function SetUp({ session, method, fileName, onClose }: { session: VaultSession; 
     return (
       <Shell title={t("passkeyTitle")} text={t("createPasskeyText")} onClose={onClose}>
         <div className="dawn grid h-40 place-items-center rounded-2xl">
-          <Fingerprint className="size-20" strokeWidth={1.2} />
+          <Fingerprint className="pop size-20" strokeWidth={1.2} />
         </div>
         <ErrorText>{action.error}</ErrorText>
         <Button

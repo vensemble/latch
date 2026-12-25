@@ -1,6 +1,8 @@
 import { CloudOff, HardDrive, KeyRound, LockKeyhole, type LucideIcon } from "lucide-react"
 import { createPortal } from "react-dom"
+import { Ambient } from "@/components/ambient"
 import { CheckList } from "@/components/check-list"
+import { DecryptText } from "@/components/decrypt-text"
 import { Dial } from "@/components/dial"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
@@ -34,14 +36,15 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="sealing-title"
-      className="page dusk fixed inset-0 z-50 overflow-y-auto"
+      className="page dusk isolate fixed inset-0 z-50 overflow-y-auto"
     >
+      <Ambient />
       <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-center justify-center px-6 py-10">
         <Dial progress={at + (done ? 1 : 0)} className="w-40">
           <LockKeyhole key={String(done)} className={done ? "pop size-7 text-primary" : "size-7 text-muted-foreground"} />
         </Dial>
         <h1 id="sealing-title" role="status" className="mt-7 text-center text-2xl leading-tight font-semibold tracking-tight">
-          {done ? t("sealed") : t("sealing")}
+          <DecryptText key={String(done)} text={t(done ? "sealed" : "sealing")} delay={0} />
         </h1>
         {!done ? (
           <CheckList

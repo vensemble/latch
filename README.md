@@ -101,7 +101,7 @@ Most password managers ask you to trust a company's servers with your vault. Lat
 
 - **English and Ukrainian** interface
 - **Layouts for phone, tablet and desktop**
-- **Gentle motion**: sections glide in, the lock lights up ring by ring and copied values get a check mark. Switch it off in the settings, or let your system's reduced motion setting do it
+- **Gentle motion**: titles decrypt themselves, sections glide in, a soft light follows the pointer and the lock lights up ring by ring. Switch it off in the settings, or let your system's reduced motion setting do it
 
 ## Screenshots
 
@@ -233,6 +233,7 @@ Both methods come with a recovery code. Without a server, a 6-digit code can't a
 - **Content Security Policy:** `connect-src 'none'` blocks requests from the page's code. Inline scripts, `eval` and code from other sites are blocked as well.
 - **Trusted Types** keep text from turning into markup or code, in browsers that support them.
 - **Clean hand-offs.** Closing an import wipes the opened file from the session, and a slow backup drive can't delay locking.
+- **Checked before saving.** Every vault passes the same strict check on the way to the disk as on the way back, so a file that couldn't be opened is never written.
 - **Strict parsing** rebuilds vaults and imports field by field. Only `http` and `https` links can be opened.
 - **Minimal browser storage:** links to your file and backup folder, your language, the animation switch and a count of wrong guesses. Never the contents of the vault.
 - **SQL injection and CSRF have no target,** because there is no database, server or cookie.

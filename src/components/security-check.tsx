@@ -1,5 +1,6 @@
 import { RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { Ambient } from "@/components/ambient"
 import { CheckList } from "@/components/check-list"
 import { Dial } from "@/components/dial"
 import { LangSwitch } from "@/components/lang-switch"
@@ -29,8 +30,9 @@ export function SecurityCheck({ onDone }: { onDone: () => void }) {
 
   return (
     <main
-      className="dusk relative grid min-h-dvh place-items-center px-6 py-10"
+      className="dusk relative isolate grid min-h-dvh place-items-center px-6 py-10"
     >
+      <Ambient />
       <LangSwitch className="absolute top-6 right-6 sm:right-10" />
       <div className="flex w-full max-w-sm flex-col items-center">
         <Dial progress={passed} className="w-48 sm:w-56">

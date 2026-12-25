@@ -3,6 +3,7 @@ import { Toaster } from "sonner"
 import { ErrorBoundary } from "@/components/error-boundary"
 import { LockScreen } from "@/components/lock-screen"
 import { SecurityCheck } from "@/components/security-check"
+import { startSpotlight } from "@/lib/spotlight"
 import { useLang } from "@/lib/i18n"
 import { VaultSession } from "@/lib/session"
 
@@ -21,6 +22,8 @@ export default function App() {
     void session.init()
     void loadVault()
   }, [session])
+
+  useEffect(startSpotlight, [])
 
   useEffect(() => {
     if (!state.dirty) return

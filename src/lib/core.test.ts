@@ -426,6 +426,20 @@ describe("session", () => {
     expect(s.getState()).toMatchObject({ dirty: false, problem: null })
   })
 
+  it("never writes a vault that could not be opened again", async () => {
+    const { s } = await opened()
+    add(s, "good")
+    await s.save()
+    const before = content
+    s.mutate((d) => ({ ...d, items: [...d.items, d.items[0]] }))
+    await s.save()
+    expect(s.getState()).toMatchObject({ dirty: true, problem: "unknown" })
+    expect(content).toBe(before)
+    s.mutate((d) => ({ ...d, items: d.items.slice(0, 1) }))
+    await s.save()
+    expect(s.getState()).toMatchObject({ dirty: false, problem: null })
+  })
+
   it("locks at once even while a backup drive hangs", async () => {
     const { s } = await opened()
     const hung = { kind: "directory", name: "Slow", queryPermission: () => new Promise(() => {}), requestPermission: async () => "granted" }

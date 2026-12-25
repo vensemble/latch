@@ -6,6 +6,14 @@ const MOTES = Array.from({ length: 14 }, (_, i) => ({
 }))
 
 /** Slow light behind the lock screen. Only transforms and opacity move, so the graphics card does the work. */
+/** The same light, dimmer and without sparks, behind the open vault. */
+export const VaultLight = () => (
+  <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    <div className="drift absolute -top-1/3 -left-1/6 size-[60rem] max-w-none bg-[radial-gradient(closest-side,#ff94681c,transparent)]" />
+    <div className="drift absolute -right-1/6 -bottom-1/2 size-[60rem] max-w-none bg-[radial-gradient(closest-side,#5b4bb333,transparent)] [animation-delay:-11s] [animation-duration:33s]" />
+  </div>
+)
+
 export const Ambient = () => (
   <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
     <div className="drift absolute -top-1/3 -left-1/4 size-[70rem] max-w-none bg-[radial-gradient(closest-side,#ff94682e,transparent)]" />

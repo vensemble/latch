@@ -15,7 +15,7 @@ export const TagDot = ({ tag, className }: { tag: Tag; className?: string }) => 
 export function TagChip({ tag }: { tag: Tag }) {
   const color = TAG_COLORS[tag.color]
   return (
-    <span className="inline-flex max-w-48 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs" style={{ borderColor: `${color}55`, background: `${color}1f` }}>
+    <span className="pop inline-flex max-w-48 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs" style={{ borderColor: `${color}55`, background: `${color}1f` }}>
       <TagDot tag={tag} className="size-2" />
       <span className="truncate">{tag.name}</span>
     </span>

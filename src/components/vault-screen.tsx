@@ -4,6 +4,7 @@ import {
 } from "lucide-react"
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
+import { VaultLight } from "@/components/ambient"
 import { Generator } from "@/components/generator"
 import { Health } from "@/components/health"
 import { ItemDetail } from "@/components/item-detail"
@@ -180,7 +181,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
       items: d.items.some((i) => i.id === item.id) ? d.items.map((i) => (i.id === item.id ? item : i)) : [...d.items, item],
     }))
   const toTrash = (item: Item) => {
-    session.mutate((d) => ({ ...d, items: d.items.filter((i) => i.id !== item.id), trash: [{ ...item, deletedAt: Date.now() }, ...d.trash] }))
+    session.mutate((d) => ({ ...d, items: d.items.filter((i) => i.id !== item.id), trash: [{ ...item, deletedAt: Date.now() }, ...d.trash.filter((i) => i.id !== item.id)] }))
     setSelected(null)
     toast(t("movedToTrash"), { action: { label: t("undo"), onClick: () => recover(item) } })
   }
@@ -207,7 +208,8 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
   const newTag = () => setTagEdit({ tag: makeTag("", data.tags), isNew: true })
 
   return (
-    <div className="page dusk flex h-dvh flex-col md:flex-row md:gap-3 md:p-3">
+    <div className="arrive dusk relative isolate flex h-dvh flex-col overflow-hidden md:flex-row md:gap-3 md:p-3">
+      <VaultLight />
       <header className="flex items-center gap-3 px-4 pt-4 pb-1 md:hidden">
         <Logo />
         <span className="flex-1 font-semibold">Latch</span>
@@ -215,7 +217,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           <LockKeyhole />
         </Button>
       </header>
-      <aside className="panel hidden w-60 shrink-0 flex-col overflow-y-auto rounded-2xl p-3 md:flex">
+      <aside className="from-left panel hidden w-60 shrink-0 flex-col overflow-y-auto rounded-2xl p-3 md:flex">
         <div className="flex items-center gap-3 px-3 pt-3 pb-6">
           <Logo />
           <span className="font-semibold">Latch</span>
@@ -236,7 +238,9 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
               <Icon className={cn("relative size-4 transition-[color,scale] duration-300 group-hover:scale-115", view === id && "scale-115 text-primary")} />
               <span className="relative flex-1 text-left">{t(label)}</span>
               {!TOOLS.has(id) && (
-                <span className="relative font-mono text-xs text-muted-foreground">{counts.get(id) ?? 0}</span>
+                <span key={counts.get(id) ?? 0} className="pop relative font-mono text-xs text-muted-foreground">
+                  {counts.get(id) ?? 0}
+                </span>
               )}
             </button>
           ))}
@@ -249,7 +253,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
           {data.tags.map((tag) => {
             const id: View = `tag:${tag.id}`
             return (
-              <div key={tag.id} className={cn("group relative flex items-center rounded-xl transition-colors", view !== id && "hover:bg-accent/40")}>
+              <div key={tag.id} className={cn("from-left group relative flex items-center rounded-xl transition-colors", view !== id && "hover:bg-accent/40")}>
                 <button
                   onClick={() => open(id)}
                   aria-current={view === id ? "page" : undefined}
@@ -461,7 +465,7 @@ export default function VaultScreen({ session, state, data }: { session: VaultSe
               ) : (
                 <div className="text-muted-foreground grid h-full place-items-center">
                   <div className="text-center">
-                    <KeyRound className="mx-auto mb-4 size-7 opacity-60" />
+                    <KeyRound className="pop mx-auto mb-4 size-7 opacity-60" />
                     {t("selectItem")}
                   </div>
                 </div>
@@ -543,7 +547,7 @@ function SaveStatus({ state }: { state: SessionState }) {
       <div className="truncate font-mono" title={state.fileName}>
         {state.fileName}
       </div>
-      <div className={cn("mt-1 flex items-center gap-1.5", state.dirty ? "text-warn" : "text-muted-foreground")}>
+      <div key={text} className={cn("unblur mt-1 flex items-center gap-1.5", state.dirty ? "text-warn" : "text-muted-foreground")}>
         {state.dirty ? <RefreshCw className="size-3" /> : <Check className="draw text-good size-3" />}
         {text}
       </div>

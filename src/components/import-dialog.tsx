@@ -14,7 +14,7 @@ import { importCsv } from "@/lib/csv"
 import { t } from "@/lib/i18n"
 import { VaultSession, type SecondStep } from "@/lib/session"
 import { fromExport, merge, replaceWith } from "@/lib/transfer"
-import { emptyVault, type VaultData } from "@/lib/vault"
+import { emptyVault, parseVault, type VaultData } from "@/lib/vault"
 
 export interface ImportSource {
   name: string
@@ -83,6 +83,7 @@ export function ImportDialog({ session, data, source, onClose }: { session: Vaul
   const plan = useMemo(() => incoming && merge(data, incoming), [data, incoming])
   const apply = (next: VaultData, message: string) => {
     const before = data
+    parseVault(next) // Refuse a combination the vault file could not hold.
     session.mutate(() => next)
     // Going back must not wipe out anything done since the import.
     const undo = () => {
@@ -147,7 +148,7 @@ export function ImportDialog({ session, data, source, onClose }: { session: Vaul
             <section className="rounded-xl border p-4">
               <h3 className="font-medium">{t("importMerge")}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{t("importMergeText", { added: plan.added, updated: plan.updated, same: plan.same })}</p>
-              <Button className="mt-4" disabled={!plan.added && !plan.updated} onClick={() => apply(plan.data, t(csv ? "imported" : "importDone", { n: plan.added }))}>
+              <Button className="mt-4" disabled={!plan.added && !plan.updated} onClick={() => action.run(async () => apply(plan.data, t(csv ? "imported" : "importDone", { n: plan.added })))}>
                 {t(plan.added || plan.updated ? "importMerge" : "noUpdate")}
               </Button>
             </section>

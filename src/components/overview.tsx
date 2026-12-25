@@ -50,9 +50,12 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
       </PageHeader>
       <div className="stagger grid grid-cols-6 gap-4">
         <Hero className="col-span-6 flex flex-col items-center gap-6 sm:flex-row sm:gap-8 xl:col-span-4">
-          <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-36 shrink-0 sm:w-44">
+          <div className="relative shrink-0">
+            <div aria-hidden="true" className="breathe absolute inset-0 rounded-full bg-[radial-gradient(closest-side,#ff94682e,transparent)]" />
+            <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-36 sm:w-44">
             <span className="text-2xl font-semibold tabular-nums">{report.total ? <CountUp value={report.score} /> : <KeyRound className="size-6 text-muted-foreground" />}</span>
-          </Dial>
+            </Dial>
+          </div>
           <div className="flex-1 text-center sm:text-left">
             <HeroTitle>{t(!report.total ? "readyTitle" : problems ? "weakTitle" : "goodTitle")}</HeroTitle>
             <p className="mt-2 leading-relaxed text-pretty text-muted-foreground">
@@ -81,7 +84,7 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
             </Button>
           </div>
           {cards.length ? (
-            <div className="relative mx-auto mt-3 w-full max-w-72" style={{ height: 184 + (cards.length - 1) * 44 }}>
+            <div className="stagger relative mx-auto mt-3 w-full max-w-72" style={{ height: 184 + (cards.length - 1) * 44 }}>
               {cards.map((card, i) => (
                 <button
                   key={card.id}
@@ -153,9 +156,9 @@ export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
               </Button>
             </div>
             {tags.length ? (
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="stagger mt-3 flex flex-wrap gap-2">
                 {tags.map((tag) => (
-                  <button key={tag.id} onClick={() => onView(`tag:${tag.id}`)} className="flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                  <button key={tag.id} onClick={() => onView(`tag:${tag.id}`)} className="flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm transition-[scale,background-color] duration-200 outline-none hover:scale-105 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
                     <TagDot tag={tag} className="size-2" />
                     <span className="truncate">{tag.name}</span>
                     <span className="text-xs text-muted-foreground tabular-nums">{counts.get(tag.id) ?? 0}</span>

@@ -5,6 +5,7 @@ import {
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Ambient } from "@/components/ambient"
 import { Busy } from "@/components/busy"
+import { DecryptText } from "@/components/decrypt-text"
 import { Dial } from "@/components/dial"
 import { LangSwitch } from "@/components/lang-switch"
 import { Logo } from "@/components/logo"
@@ -53,7 +54,7 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
     <main className="dusk relative isolate flex min-h-dvh flex-col overflow-hidden">
 
       <Ambient />
-      <header className="relative z-10 flex items-center gap-3 px-5 py-5 sm:px-10 sm:py-7">
+      <header className="page relative z-10 flex items-center gap-3 px-5 py-5 sm:px-10 sm:py-7">
         <Logo />
         <span className="flex-1 text-base font-semibold">Latch</span>
         <span className="flex items-center gap-2 rounded-full border bg-background/50 px-3 py-1.5 text-xs" title={t("checksPassed", { n: passed, total: CHECKS.length })}>
@@ -80,7 +81,7 @@ export function LockScreen({ session, state }: { session: VaultSession; state: S
 
           <section
             key={view}
-            className="rise panel relative mx-auto w-full max-w-[27rem] rounded-2xl p-6 shadow-2xl shadow-black/40 sm:p-9"
+            className="rise edge-light panel relative overflow-hidden mx-auto w-full max-w-[27rem] rounded-2xl p-6 shadow-2xl shadow-black/40 sm:p-9"
           >
             {view === "start" && <Start {...shared} onCreate={() => go(true)} />}
             {view === "create" && <Create {...shared} onBack={() => go(false)} />}
@@ -161,7 +162,7 @@ function Start({ session, action, onCreate }: ViewProps & { onCreate: () => void
       <Title>
         {t("hero1")}
         <br />
-        <span className="unblur inline-block text-primary [animation-delay:250ms] [animation-duration:900ms]">{t("hero2")}</span>
+        <DecryptText text={t("hero2")} className="text-primary" delay={350} />
       </Title>
       <p className="mt-4 leading-relaxed text-pretty text-foreground/75">{t("heroText")}</p>
       <div className="stagger mt-8 space-y-3">
@@ -285,7 +286,9 @@ function Unlock({ session, state, action, password, setPassword, onCreate }: Vie
   }
   return (
     <>
-      <Title>{t("lockedTitle")}</Title>
+      <Title>
+        <DecryptText text={t("lockedTitle")} />
+      </Title>
       <p className="mt-3 inline-flex max-w-full items-center gap-2 rounded-full border bg-background/40 px-3 py-1 font-mono text-xs text-foreground/80">
         <LockKeyhole className="size-3.5 shrink-0 text-primary" />
         <span className="truncate">{state.fileName}</span>

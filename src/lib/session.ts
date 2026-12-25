@@ -313,6 +313,8 @@ export class VaultSession {
       const { data } = this.state
       if (!data || !this.key || !this.state.dirty) return
       try {
+        // The same check that runs on opening: never write a vault that could not be opened again.
+        parseVault(data)
         this.bytes = await encryptVault(data, this.key)
         if (this.bytes.length > MAX_FILE_SIZE) throw new TooBigError()
         if (!this.handle) return

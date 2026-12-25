@@ -53,7 +53,7 @@ export function Generator({ onUse, autoClear }: { onUse?: (password: string) => 
         <section className="panel rounded-2xl p-5 sm:p-7">
           <div className="mb-5 flex items-end justify-between">
             <span id="length-label" className="font-medium">{t("length")}</span>
-            <span className="text-3xl font-semibold text-primary">{options.length}</span>
+            <span className="text-3xl font-semibold text-primary"><span key={options.length} className="unblur inline-block tabular-nums">{options.length}</span></span>
           </div>
           <Slider aria-labelledby="length-label" min={8} max={64} value={[options.length]} onValueChange={([length]) => update({ length })} />
         </section>
