@@ -1,5 +1,6 @@
 import { Check, X } from "lucide-react"
 import { motion } from "motion/react"
+import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /** One row per step: waiting, running, passed or failed. */
@@ -26,7 +27,7 @@ export function CheckList({ rows, className }: {
             )}
           </span>
           {label}
-          {state === "failed" && <span className="sr-only">failed</span>}
+          {state === "failed" && <span className="sr-only">{t("failed")}</span>}
         </li>
       ))}
     </ul>

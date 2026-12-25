@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from "lucide-react"
 import { useState, type ComponentProps } from "react"
+import { t } from "@/lib/i18n"
 import { Input } from "@/components/ui/input"
 import { STRENGTH_LABELS, strength } from "@/lib/password"
 import { cn } from "@/lib/utils"
@@ -18,7 +19,7 @@ export function PasswordInput({ className, ...props }: ComponentProps<"input">) 
       <button
         type="button"
         onClick={() => setShown(!shown)}
-        aria-label={shown ? "Hide password" : "Show password"}
+        aria-label={shown ? t("hidePassword") : t("showPassword")}
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute inset-y-0 right-0 grid w-11 place-items-center rounded-md outline-none focus-visible:ring-2"
       >
         {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
@@ -38,7 +39,7 @@ export function StrengthMeter({ password }: { password: string }) {
           <span key={i} className={cn("h-1 flex-1 rounded-full transition-colors duration-300", password && i <= score ? COLORS[score] : "bg-secondary")} />
         ))}
       </div>
-      <span className="text-muted-foreground w-28 text-right text-xs">{password ? STRENGTH_LABELS[score] : "Strength"}</span>
+      <span className="text-muted-foreground w-28 text-right text-xs">{password ? t(STRENGTH_LABELS[score]) : t("strength")}</span>
     </div>
   )
 }

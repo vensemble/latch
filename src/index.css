@@ -80,6 +80,26 @@
     var(--background);
 }
 
+/* Slow highlight travelling over the lock rings, like light on metal. */
+@utility dial-sheen {
+  background: conic-gradient(transparent 0 55%, #ffffff40 66%, transparent 74% 90%, #ffb48a30 95%, transparent);
+  mask: radial-gradient(closest-side, transparent 31%, #000 32%);
+  mix-blend-mode: overlay;
+  animation: sheen 14s linear infinite;
+}
+@keyframes sheen {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Fine grain keeps the large gradients from banding. */
+@utility grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.09;
+  mix-blend-mode: overlay;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

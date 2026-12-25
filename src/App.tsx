@@ -5,9 +5,11 @@ import { LockScreen } from "@/components/lock-screen"
 import { SecurityCheck } from "@/components/security-check"
 import { VaultScreen } from "@/components/vault-screen"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { useLang } from "@/lib/i18n"
 import { VaultSession } from "@/lib/session"
 
 export default function App() {
+  useLang() // Re-render everything when the language changes.
   const [session] = useState(() => new VaultSession())
   const [checked, setChecked] = useState(false)
   const state = useSyncExternalStore(session.subscribe, session.getState)

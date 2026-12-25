@@ -1,4 +1,5 @@
 import { toast } from "sonner"
+import { t } from "./i18n"
 
 const CLEAR_AFTER = 30_000
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -22,11 +23,11 @@ export async function copy(value: string, label: string, autoClear: boolean) {
   try {
     await navigator.clipboard.writeText(value)
   } catch {
-    toast.error("The browser denied clipboard access")
+    toast.error(t("errClipboard"))
     return
   }
   clearTimeout(timer)
   pending = autoClear
   if (autoClear) timer = setTimeout(() => void clear(), CLEAR_AFTER)
-  toast.success(`${label} copied`, { description: autoClear ? "The clipboard will be cleared in 30 seconds" : undefined })
+  toast.success(t("copied", { label }), { description: autoClear ? t("clipboardNote") : undefined })
 }

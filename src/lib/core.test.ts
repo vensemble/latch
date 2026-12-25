@@ -1,39 +1,157 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { BadFileError, encryptVault, deriveKey, newKdf, openVault, WrongPasswordError } from "./crypto"
+import en from "@/locales/en"
+import uk from "@/locales/uk"
+import { detectBrand, formatExpiry, formatNumber, isExpired, validNumber } from "./card"
+import { BadFileError, deriveKey, encryptVault, newKdf, openVault, parseFile, WrongPasswordError } from "./crypto"
 import { importCsv, parseCsv } from "./csv"
 import { audit, defaultGenerator, generatePassword, masterProblem, strength } from "./password"
 import { VaultSession } from "./session"
 import * as disk from "./file"
-import { newItem, safeUrl, type LoginItem } from "./vault"
+import { setLang, t } from "./i18n"
+import { derive } from "./kdf"
+import { emptyVault, matches, newItem, parseVault, safeUrl, type LoginItem } from "./vault"
+
+// The real cost (256 MiB) would make every test wait. The browser scenarios run with the real one.
+vi.mock("./kdf-cost", () => ({
+  KDF_COST: { memoryKiB: 20480, iterations: 1, parallelism: 1 },
+}))
+setLang("en")
 
 const PW = "lunar-Cactus-42-river"
 
+const latin1 = (b: Uint8Array) => new TextDecoder("latin1").decode(b)
+
+/** Writes the original JSON format, to prove that old vaults still open. */
+async function encryptV1(value: unknown, password: string) {
+  const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
+  const kdf = { ...newKdf(), memoryKiB: 19456, iterations: 1 }
+  const key = await derive(password, kdf)
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const salt = b64(kdf.salt)
+  const enc = new TextEncoder()
+  const additionalData = enc.encode(JSON.stringify(["latch-vault", 1, "argon2id", 19456, 1, 1, salt]))
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, enc.encode(JSON.stringify(value)))
+  return enc.encode(JSON.stringify({
+    format: "latch-vault", version: 1,
+    kdf: { name: "argon2id", memoryKiB: 19456, iterations: 1, parallelism: 1, salt },
+    cipher: { name: "AES-256-GCM", iv: b64(iv) }, data: b64(new Uint8Array(data)),
+  }))
+}
+
 describe("crypto", () => {
-  it("round-trips, hides plaintext, rejects wrong password and tampering", async () => {
+  it("round-trips and leaves nothing readable in the file", async () => {
     const kdf = newKdf()
     const key = await deriveKey(PW, kdf)
-    const text = await encryptVault({ secret: "hunter2-\u0442\u0430\u0439\u043d\u0430" }, key, kdf)
-    expect(text).not.toContain("hunter2")
-    expect((await openVault(text, PW)).value).toEqual({ secret: "hunter2-\u0442\u0430\u0439\u043d\u0430" })
-    await expect(openVault(text, PW + "x")).rejects.toThrow(WrongPasswordError)
-
-    const flipped = JSON.parse(text)
-    flipped.data = (flipped.data[0] === "A" ? "B" : "A") + flipped.data.slice(1)
-    await expect(openVault(JSON.stringify(flipped), PW)).rejects.toThrow(WrongPasswordError)
-
-    const weakened = JSON.parse(text)
-    weakened.kdf.memoryKiB = 8
-    await expect(openVault(JSON.stringify(weakened), PW)).rejects.toThrow(BadFileError)
-    await expect(openVault("{}", PW)).rejects.toThrow(BadFileError)
-    await expect(openVault("oops", PW)).rejects.toThrow(BadFileError)
+    const bytes = await encryptVault({ secret: "hunter2" }, key, kdf)
+    expect(latin1(bytes)).not.toMatch(/hunter2|secret|argon2|format/i)
+    expect((await openVault(bytes, PW)).value).toEqual({ secret: "hunter2" })
+    await expect(openVault(bytes, PW + "x")).rejects.toThrow(WrongPasswordError)
   })
 
-  it("uses a fresh IV every time", async () => {
+  it("detects a change to any part of the file", async () => {
     const kdf = newKdf()
     const key = await deriveKey(PW, kdf)
-    const a = JSON.parse(await encryptVault(1, key, kdf))
-    const b = JSON.parse(await encryptVault(1, key, kdf))
-    expect(a.cipher.iv).not.toBe(b.cipher.iv)
+    const bytes = await encryptVault({ a: 1 }, key, kdf)
+    // magic, version, memory, iterations, parallelism, salt, iv, ciphertext, tag
+    for (const at of [0, 5, 9, 10, 11, 20, 30, 100, bytes.length - 1]) {
+      const copy = bytes.slice()
+      copy[at] ^= 1
+      await expect(openVault(copy, PW), `byte ${at}`).rejects.toThrow()
+    }
+    await expect(openVault(bytes.slice(0, -1), PW)).rejects.toThrow()
+  })
+
+  it("rejects files that are not vaults or ask for extreme KDF settings", () => {
+    for (const text of ["", "oops", "{}", "{", "LATCH", '{"format":"latch-vault","version":1}'])
+      expect(() => parseFile(new TextEncoder().encode(text)), text).toThrow(BadFileError)
+    const file = new Uint8Array(8000)
+    file.set([0x4c, 0x41, 0x54, 0x43, 0x48, 2])
+    for (const memory of [8, 0xffffffff]) {
+      new DataView(file.buffer).setUint32(6, memory)
+      file[10] = file[11] = 1
+      expect(() => parseFile(file)).toThrow(BadFileError)
+    }
+  })
+
+  it("hides the amount of data and never repeats an IV", async () => {
+    const kdf = newKdf()
+    const key = await deriveKey(PW, kdf)
+    const a = await encryptVault("x", key, kdf)
+    const b = await encryptVault("x".repeat(3000), key, kdf)
+    expect(a.length).toBe(b.length)
+    expect(parseFile(a).iv).not.toEqual(parseFile(await encryptVault("x", key, kdf)).iv)
+  })
+
+  it("gives the page a key it cannot read", async () => {
+    const key = await deriveKey(PW, newKdf())
+    expect(key.extractable).toBe(false)
+    await expect(crypto.subtle.exportKey("raw", key)).rejects.toThrow()
+  })
+})
+
+describe("vault data", () => {
+  const vault = (item: object, extra: object = {}) => ({ ...emptyVault(), items: [{ ...newItem("login"), ...item }], ...extra })
+
+  it("keeps hostile text as plain text", () => {
+    for (const text of ["'; DROP TABLE items; --", "<img src=x onerror=alert(1)>", "${7*7}", "__proto__"])
+      expect(parseVault(JSON.parse(JSON.stringify(vault({ title: text })))).items[0].title).toBe(text)
+  })
+  it("refuses wrong types instead of guessing", () => {
+    for (const bad of [{ title: { a: 1 } }, { password: 5 }, { type: "script" }, { id: "" }])
+      expect(() => parseVault(vault(bad)), JSON.stringify(bad)).toThrow(BadFileError)
+    for (const bad of [null, [], "x", { version: 2, items: [] }, { version: 1 }]) expect(() => parseVault(bad)).toThrow(BadFileError)
+    const twin = newItem("note")
+    expect(() => parseVault({ ...emptyVault(), items: [twin, twin] })).toThrow(BadFileError)
+  })
+  it("ignores unknown fields, dangling tags and prototype tricks", () => {
+    const raw = JSON.parse('{"version":1,"__proto__":{"admin":true},"items":[],"settings":{"autoLockMinutes":-5}}')
+    raw.items = [{ ...newItem("card"), tags: ["t1", "ghost", "t1"], evil: "x" }]
+    raw.tags = [{ id: "t1", name: "Work", color: 99 }]
+    const v = parseVault(raw)
+    expect(v.items[0].tags).toEqual(["t1"])
+    expect(v.items[0]).not.toHaveProperty("evil")
+    expect(v.tags[0].color).toBe(0)
+    expect(v.settings.autoLockMinutes).toBe(5)
+    expect(({} as { admin?: boolean }).admin).toBeUndefined()
+  })
+  it("opens vaults saved before tags existed", () => {
+    const { tags: _, ...old } = newItem("note")
+    expect(parseVault({ version: 1, items: [old] })).toMatchObject({ tags: [], items: [{ tags: [] }] })
+  })
+  it("finds items by tag name", () => {
+    const item = { ...newItem("note", ["t"]), title: "x" }
+    expect(matches(item, "fam", [{ id: "t", name: "Family", color: 0 }])).toBe(true)
+  })
+})
+
+describe("cards", () => {
+  it("detects the network", () => {
+    const cases = { "4": "visa", "4111 1111": "visa", "51": "mastercard", "5555": "mastercard", "2221": "mastercard", "2720": "mastercard", "2220": null, "2721": null, "37": "amex", "6011": "discover", "62": "unionpay", "5018": "maestro", "6759": "maestro", "": null, "9": null }
+    for (const [number, brand] of Object.entries(cases)) expect(detectBrand(number), number).toBe(brand)
+  })
+  it("formats and validates", () => {
+    expect(formatNumber("4111111111111111")).toBe("4111 1111 1111 1111")
+    expect(formatNumber("378282246310005")).toBe("3782 822463 10005")
+    expect(formatExpiry("0829")).toBe("08/29")
+    expect(validNumber("4111 1111 1111 1111")).toBe(true)
+    expect(validNumber("4111 1111 1111 1112")).toBe(false)
+    expect(isExpired("08/26", new Date(2026, 7, 31))).toBe(false)
+    expect(isExpired("08/26", new Date(2026, 8, 1))).toBe(true)
+    expect(isExpired("nonsense")).toBe(false)
+  })
+})
+
+describe("translations", () => {
+  it("use the same placeholders in every language, and no Russian-only letters", () => {
+    const holes = (v: unknown) => [...new Set(JSON.stringify(v).match(/\{\w+\}/g))].sort()
+    for (const key of Object.keys(en) as (keyof typeof en)[]) expect(holes(uk[key]), key).toEqual(holes(en[key]))
+    expect(JSON.stringify(uk)).not.toMatch(/[\u044b\u044d\u0451\u044a]/i)
+  })
+  it("picks plural forms", () => {
+    setLang("uk")
+    const forms = [1, 3, 12].map((count) => t("errShort", { count }))
+    setLang("en")
+    expect(new Set(forms).size).toBe(3)
   })
 })
 
@@ -73,10 +191,11 @@ describe("csv and urls", () => {
       type: "login", title: "Git", username: "me", password: "p1",
     })
     const np = importCsv(
-      "name,url,username,password,note,cardholdername,cardnumber,cvc,expirydate\nV,,,,,ME,4111,123,01/30\nN,,,,hello,,,,\nFolder,,,,,,,,\n",
+      "name,url,username,password,note,cardholdername,cardnumber,cvc,expirydate,folder\nV,,,,,ME,4111,123,01/30,Bank\nN,,,,hello,,,,,\nFolder,,,,,,,,,\n",
     )
     expect(np.items.map((i) => i.type)).toEqual(["card", "note"])
     expect(np.skipped).toBe(1)
+    expect(np.folders.get(np.items[0].id)).toBe("Bank")
     expect(() => importCsv("a,b\n1,2")).toThrow()
   })
   it("only allows http links", () => {
@@ -87,22 +206,22 @@ describe("csv and urls", () => {
 })
 
 describe("session", () => {
-  let content = ""
+  let content = new Uint8Array()
   let failWith: string | null = null
   const handle = {
     name: "t.latch",
     queryPermission: async () => "granted",
     requestPermission: async () => "granted",
-    getFile: async () => ({ text: async () => content }),
+    getFile: async () => ({ size: content.length, arrayBuffer: async () => content.slice().buffer }),
     createWritable: async () => {
       if (failWith) throw new DOMException("", failWith)
-      let buf = ""
-      return { write: async (t: string) => void (buf = t), close: async () => void (content = buf), abort: async () => {} }
+      let buf = new Uint8Array()
+      return { write: async (b: Uint8Array<ArrayBuffer>) => void (buf = b.slice()), close: async () => void (content = buf), abort: async () => {} }
     },
   } as unknown as FileSystemFileHandle
 
   beforeEach(() => {
-    content = ""
+    content = new Uint8Array()
     failWith = null
     vi.restoreAllMocks()
     vi.spyOn(disk, "pickNewFile").mockResolvedValue(handle)
@@ -119,6 +238,7 @@ describe("session", () => {
     const d = await import("./file")
     vi.spyOn(d, "pickNewFile").mockResolvedValue(handle)
     vi.spyOn(d, "pickExistingFile").mockResolvedValue(handle)
+    ;(await import("./i18n")).setLang("en")
     const { VaultSession: Fresh } = await import("./session")
     const s = new Fresh() as VaultSession
     ;(await s.create(PW))()
@@ -173,6 +293,21 @@ describe("session", () => {
     expect(s.getState().data).toBeNull()
     open()
     expect(s.getState()).toMatchObject({ status: "unlocked", dirty: false })
+  })
+
+  it("opens a vault in the old format and rewrites it in the new one", async () => {
+    const { Fresh } = await opened()
+    content = await encryptV1({ version: 1, items: [{ ...newItem("note"), title: "old" }] }, PW)
+    const s = new Fresh() as VaultSession
+    await s.pick()
+    await s.unlock(PW)
+    await s.save()
+    expect(titles(s)).toEqual(["old"])
+    expect(latin1(content)).toMatch(/^LATCH\x02/)
+    expect(s.getState().dirty).toBe(false)
+    await s.lock()
+    await s.unlock(PW)
+    expect(titles(s)).toEqual(["old"])
   })
 
   it("has no way to change the master password", () => {

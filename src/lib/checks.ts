@@ -1,11 +1,12 @@
-import { decryptWithKey, deriveKey, encryptVault, newKdf } from "./crypto"
+import { decryptWithKey, deriveKey, encryptVault, newKdf, parseFile } from "./crypto"
 import { recallHandle } from "./file"
+import type { Key } from "./i18n"
 
 export interface Check {
   id: string
-  label: string
+  label: Key
   /** Shown when the check fails. */
-  problem: string
+  problem: Key
   run: () => Promise<boolean>
 }
 
@@ -36,52 +37,56 @@ async function encryptionWorks(): Promise<boolean> {
   // Smaller KDF settings than a real vault: this only proves that the pieces work in this browser.
   const kdf = { ...newKdf(), memoryKiB: 19456, iterations: 1 }
   const key = await deriveKey("self-test", kdf)
-  const text = await encryptVault("sample", key, kdf)
-  if (text.includes("sample") || (await decryptWithKey(text, key)) !== "sample") return false
+  const bytes = await encryptVault("sample", key, kdf)
+  const file = parseFile(bytes)
+  if (new TextDecoder("latin1").decode(bytes).includes("sample") || (await decryptWithKey(file, key)) !== "sample") return false
   const other = await deriveKey("wrong", kdf)
-  return decryptWithKey(text, other).then(
+  return decryptWithKey(file, other).then(
     () => false,
     () => true,
   )
 }
 
+/** Really tries to run code from a string and to insert markup. Both must be refused. */
+async function injectionBlocked(): Promise<boolean> {
+  try {
+    new Function("return 1")()
+    return false
+  } catch {
+    // Refused, as it should be.
+  }
+  if (!("trustedTypes" in window)) return true
+  try {
+    document.createElement("div").innerHTML = "<b></b>"
+    return false
+  } catch {
+    return true
+  }
+}
+
 export const CHECKS: Check[] = [
   {
-    id: "secure",
-    label: "Connection is secure",
-    problem: "This page was not loaded over a secure connection.",
-    run: async () => window.isSecureContext && !!crypto.subtle,
-  },
-  {
-    id: "sending",
-    label: "Page can't send data out",
-    problem: "The browser did not block a test request, so sending data is not prevented.",
-    run: sendingBlocked,
-  },
-  {
     id: "origin",
-    label: "No third-party code loaded",
-    problem: "Something on this page was loaded from another site.",
+    label: "checkOrigin",
+    problem: "checkOriginBad",
     run: async () =>
+      window.isSecureContext &&
       performance
         .getEntriesByType("resource")
         .every((e) => !/^https?:/.test(e.name) || new URL(e.name).origin === location.origin),
   },
+  { id: "sending", label: "checkSending", problem: "checkSendingBad", run: sendingBlocked },
+  { id: "injection", label: "checkInjection", problem: "checkInjectionBad", run: injectionBlocked },
   {
     id: "storage",
-    label: "No passwords kept in the browser",
-    problem: "Latch found unexpected data in its browser storage.",
+    label: "checkStorage",
+    problem: "checkStorageBad",
     run: async () => {
       const saved: unknown = await recallHandle()
       return saved === undefined || (typeof FileSystemFileHandle !== "undefined" && saved instanceof FileSystemFileHandle)
     },
   },
-  {
-    id: "crypto",
-    label: "Encryption works",
-    problem: "The encryption self-test failed in this browser.",
-    run: encryptionWorks,
-  },
+  { id: "crypto", label: "checkCrypto", problem: "checkCryptoBad", run: encryptionWorks },
 ]
 
 export type Results = Record<string, boolean>

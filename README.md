@@ -47,9 +47,11 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
   </tr>
   <tr>
     <td align="center"><b>Health</b>: finds weak, reused and old passwords</td>
-    <td align="center"><b>Card</b>: numbers stay hidden until you ask</td>
+    <td align="center"><b>Cards</b>: Visa, Mastercard and others are recognised</td>
   </tr>
 </table>
+
+<img src="docs/screenshots/ukrainian.png" alt="Unlock screen in Ukrainian">
 
 <div align="center">
   <img src="docs/screenshots/mobile-welcome.png" width="30%" alt="Welcome screen on a phone">
@@ -61,9 +63,12 @@ Every visit starts with five live checks. The lock opens only as they pass: one 
 
 - **Overview** with password health, recent items and the live privacy checks
 - **Logins, cards and notes** with search (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and favorites
+- **Colored tags** for any item, with their own sections in the sidebar
+- **Drawn payment cards** that recognise Visa, Mastercard, Maestro, Amex, Discover and UnionPay, and notice a mistyped number
+- **English and Ukrainian**, chosen from your browser or with a switch
 - **Automatic saving** straight to your vault file
-- **CSV import** from Chrome, Edge, Firefox, NordPass and Bitwarden
-- **Auto-lock** after inactivity, and a clipboard that clears itself after 30 seconds
+- **CSV import** from Chrome, Edge, Firefox, NordPass and Bitwarden, with folders turned into tags
+- **Auto-lock** after inactivity or when you leave the tab, and a clipboard that clears itself after 30 seconds
 - **Conflict detection**: if the file was changed in another window, Latch asks which version to keep
 
 ## Getting started
@@ -88,13 +93,47 @@ flowchart LR
   B -->|AES-256-GCM| C[(passwords.latch<br>on your disk)]
 ```
 
-- The key is derived with **Argon2id** (128 MiB, 3 passes, random salt).
-- The whole vault is encrypted with **AES-256-GCM**, using a new IV on every save. Tampering is detected.
-- A Content Security Policy with `connect-src 'none'` blocks network requests from the page's code.
-- The browser remembers only a handle to your file, never its contents.
+**If someone gets the file**
+
+- It is binary. Apart from a short header with the key derivation settings, everything is encrypted: titles, tags, settings, even the item count.
+- The key is derived with **Argon2id** (256 MiB, 3 passes, random salt), which makes every password guess slow and expensive.
+- The contents are encrypted with **AES-256-GCM**, using a new IV on every save. Changing any byte, header included, makes the file refuse to open.
+- The size is padded to 4 KiB steps, so it says little about how much is inside.
+- Vaults in the older format still open, and are upgraded on the first unlock.
+
+**If someone tries to inject code**
+
+- There is no database server and no SQL, so SQL injection has nothing to attack. The real risk for a page like this is script injection.
+- A strict Content Security Policy blocks inline scripts, `eval` and code from other sites. `connect-src 'none'` blocks requests from the page's code.
+- **Trusted Types** stop text from ever becoming markup or code.
+- Vault and CSV data is validated field by field. Links open only if they are `http` or `https`.
+
+**While you use it**
+
+- The encryption key is held as a non-extractable `CryptoKey`, which page code can use but not read.
+- Repeated wrong passwords in the page cost a growing wait, and revealed secrets hide themselves after 20 seconds.
+- The browser remembers only a handle to your file and your language, never the contents.
+
+<details>
+<summary>File format</summary>
+
+| Bytes | Field |
+| --- | --- |
+| 0-4 | `LATCH` |
+| 5 | Version, `2` |
+| 6-9 | Argon2id memory in KiB |
+| 10, 11 | Iterations, parallelism |
+| 12-27 | Salt |
+| 28-39 | IV |
+| 40- | AES-256-GCM ciphertext and tag |
+
+Bytes 0-39 are authenticated as additional data.
+
+</details>
 
 **What it does not protect against**
 
+- A weak master password. Anyone holding the file can guess offline, so length matters most.
 - If someone learns your master password, you can't change it. Create a new vault and update the passwords stored in the old one.
 - Malware or a malicious browser extension can read a vault while it is unlocked.
 - The code is loaded from GitHub Pages, so whoever controls this repository controls the site.
@@ -106,7 +145,7 @@ flowchart LR
 ```sh
 npm install
 npm run dev      # start locally
-npm test         # encryption, storage and import tests
+npm test         # encryption, storage, validation and import tests
 npm run deploy   # build and publish to the gh-pages branch
 ```
 

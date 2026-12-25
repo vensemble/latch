@@ -1,5 +1,5 @@
 import {
-  Check, CreditCard, House, Download, KeyRound, Layers, LockKeyhole, Plus, RefreshCw, Search, Settings as Cog,
+  Check, CreditCard, House, Download, KeyRound, Layers, LockKeyhole, Pencil, Plus, RefreshCw, Search, Settings as Cog,
   ShieldCheck, Sparkles, Star, StickyNote, TriangleAlert, type LucideIcon,
 } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
@@ -14,52 +14,68 @@ import { ItemIcon } from "@/components/item-icon"
 import { Logo } from "@/components/logo"
 import { Overview } from "@/components/overview"
 import { Settings } from "@/components/settings"
+import { makeTag, TagDialog, TagDot } from "@/components/tags"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { useAutoLock } from "@/hooks/use-auto-lock"
 import { clearClipboardNow } from "@/lib/clipboard"
 import { isAbort } from "@/lib/file"
+import { getLang, t, type Key } from "@/lib/i18n"
 import type { SessionState, VaultSession } from "@/lib/session"
 import { cn } from "@/lib/utils"
-import { matches, newItem, subtitle, type Item, type ItemType, type VaultData } from "@/lib/vault"
+import { matches, newItem, subtitle, type Item, type ItemType, type Tag, type VaultData } from "@/lib/vault"
 
-type View = "home" | "all" | "favorite" | ItemType | "generator" | "health" | "settings"
+type View = "home" | "all" | "favorite" | ItemType | "generator" | "health" | "settings" | `tag:${string}`
 
-const NAV: { id: View; label: string; icon: LucideIcon }[] = [
-  { id: "home", label: "Overview", icon: House },
-  { id: "all", label: "All items", icon: Layers },
-  { id: "favorite", label: "Favorites", icon: Star },
-  { id: "login", label: "Logins", icon: KeyRound },
-  { id: "card", label: "Cards", icon: CreditCard },
-  { id: "note", label: "Notes", icon: StickyNote },
-  { id: "generator", label: "Generator", icon: Sparkles },
-  { id: "health", label: "Health", icon: ShieldCheck },
-  { id: "settings", label: "Settings", icon: Cog },
+const NAV: { id: View; label: Key; icon: LucideIcon }[] = [
+  { id: "home", label: "overview", icon: House },
+  { id: "all", label: "allItems", icon: Layers },
+  { id: "favorite", label: "favorites", icon: Star },
+  { id: "login", label: "logins", icon: KeyRound },
+  { id: "card", label: "cards", icon: CreditCard },
+  { id: "note", label: "notes", icon: StickyNote },
+  { id: "generator", label: "generator", icon: Sparkles },
+  { id: "health", label: "health", icon: ShieldCheck },
+  { id: "settings", label: "settings", icon: Cog },
 ]
 const TOOLS = new Set<View>(["home", "generator", "health", "settings"])
 const FILTERS = NAV.filter((n) => !TOOLS.has(n.id))
-const TABS: { id: View; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "all", label: "Items" },
-  { id: "generator", label: "Generate" },
-  { id: "health", label: "Health" },
-  { id: "settings", label: "Settings" },
+const TABS: { id: View; label: Key }[] = [
+  { id: "home", label: "tabHome" },
+  { id: "all", label: "tabItems" },
+  { id: "generator", label: "tabGenerate" },
+  { id: "health", label: "health" },
+  { id: "settings", label: "settings" },
 ]
-const inView = (item: Item, view: View) => view === "all" || (view === "favorite" ? item.favorite : item.type === view)
+const ADD: { type: ItemType; label: Key; icon: LucideIcon }[] = [
+  { type: "login", label: "addLogin", icon: KeyRound },
+  { type: "card", label: "addCard", icon: CreditCard },
+  { type: "note", label: "addNote", icon: StickyNote },
+]
+const EMPTY: Partial<Record<View, Key>> = { all: "emptyAll", favorite: "emptyFavorites", login: "emptyLogin", card: "emptyCard", note: "emptyNote" }
+
+const tagOf = (view: View) => (view.startsWith("tag:") ? view.slice(4) : null)
+const isType = (view: View): view is ItemType => ADD.some((a) => a.type === view)
+function inView(item: Item, view: View) {
+  const tag = tagOf(view)
+  if (tag) return item.tags.includes(tag)
+  return view === "all" || (view === "favorite" ? item.favorite : item.type === view)
+}
 
 export function VaultScreen({ session, state, data }: { session: VaultSession; state: SessionState; data: VaultData }) {
   const [view, setView] = useState<View>("home")
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ item: Item; isNew: boolean } | null>(null)
+  const [tagEdit, setTagEdit] = useState<{ tag: Tag; isNew: boolean } | null>(null)
   const search = useRef<HTMLInputElement>(null)
 
   const lock = useCallback(() => {
     void clearClipboardNow()
     void session.lock()
   }, [session])
-  useAutoLock(data.settings.autoLockMinutes, lock)
+  useAutoLock(data.settings.autoLockMinutes, data.settings.lockOnHide, lock)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -74,8 +90,8 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
   }, [])
 
   const items = data.items
-    .filter((i) => inView(i, view) && matches(i, query))
-    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title))
+    .filter((i) => inView(i, view) && matches(i, query, data.tags))
+    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title, getLang()))
   const current = data.items.find((i) => i.id === selected)
   const autoClear = data.settings.clearClipboard
 
@@ -93,14 +109,18 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
     setQuery("")
     setSelected(id)
   }
-  const add = (type: ItemType) => setEditing({ item: newItem(type), isNew: true })
+  const viewTag = tagOf(view)
+  const add = (type: ItemType) => setEditing({ item: newItem(type, viewTag ? [viewTag] : []), isNew: true })
+  // In Cards the plus button makes a card, in Notes a note. Mixed lists offer a choice.
+  const addHere = ADD.find((a) => a.type === view)
+  const newTag = () => setTagEdit({ tag: makeTag("", data.tags), isNew: true })
 
   return (
     <div className="dusk flex h-dvh flex-col md:flex-row md:gap-3 md:p-3">
       <header className="flex items-center gap-3 px-4 pt-4 pb-1 md:hidden">
         <Logo />
         <span className="flex-1 font-display font-medium">Latch</span>
-        <Button size="icon" variant="ghost" aria-label="Lock vault" onClick={lock}>
+        <Button size="icon" variant="ghost" aria-label={t("lockVault")} onClick={lock}>
           <LockKeyhole />
         </Button>
       </header>
@@ -109,16 +129,16 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
           <Logo />
           <span className="font-display font-medium">Latch</span>
         </div>
-        <nav aria-label="Main" className="flex-1 space-y-1">
+        <nav aria-label="Main" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
           {NAV.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => open(id)}
               aria-current={view === id ? "page" : undefined}
               className={cn(
-                "relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 view === id ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
-                id === "generator" && "mt-6",
+                id === "generator" && "mt-5",
               )}
             >
               {view === id && (
@@ -129,17 +149,46 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                 />
               )}
               <Icon className={cn("relative size-4", view === id && "text-primary")} />
-              <span className="relative flex-1 text-left">{label}</span>
+              <span className="relative flex-1 text-left">{t(label)}</span>
               {!TOOLS.has(id) && (
                 <span className="relative font-mono text-xs text-muted-foreground">{data.items.filter((i) => inView(i, id)).length}</span>
               )}
             </button>
           ))}
+          <div className="flex items-center pt-5 pr-1 pb-1 pl-3 text-xs text-muted-foreground">
+            <span className="flex-1">{t("tags")}</span>
+            <Button size="icon-xs" variant="ghost" aria-label={t("newTag")} onClick={newTag}>
+              <Plus />
+            </Button>
+          </div>
+          {data.tags.map((tag) => {
+            const id: View = `tag:${tag.id}`
+            return (
+              <div key={tag.id} className={cn("group flex items-center rounded-xl", view === id ? "bg-accent" : "hover:bg-accent/40")}>
+                <button
+                  onClick={() => open(id)}
+                  aria-current={view === id ? "page" : undefined}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <TagDot tag={tag} className="mx-[3px]" />
+                  <span className="flex-1 truncate text-left">{tag.name}</span>
+                </button>
+                <button
+                  onClick={() => setTagEdit({ tag, isNew: false })}
+                  aria-label={`${t("editTag")}: ${tag.name}`}
+                  className="mr-1.5 grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-mono text-xs group-focus-within:hidden group-hover:hidden">{data.items.filter((i) => inView(i, id)).length}</span>
+                  <Pencil className="hidden size-3.5 group-focus-within:block group-hover:block" />
+                </button>
+              </div>
+            )
+          })}
         </nav>
         <div className="mt-4 space-y-3 rounded-2xl bg-background/40 p-3">
           <SaveStatus state={state} />
           <Button variant="secondary" className="w-full" onClick={lock}>
-            <LockKeyhole /> Lock
+            <LockKeyhole /> {t("lock")}
           </Button>
         </div>
       </aside>
@@ -147,21 +196,13 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
       <div className="flex min-h-0 min-w-0 flex-1 flex-col md:gap-3">
         <SaveBanner session={session} state={state} />
         {TOOLS.has(view) ? (
-          <main key={view} className="flex-1 overflow-y-auto md:panel md:rounded-3xl">
+          <main key={view} className="flex-1 overflow-y-auto md:rounded-3xl">
             {view === "home" && (
-              <Overview
-                items={data.items}
-                autoClear={autoClear}
-                onOpen={openItem}
-                onType={open}
-                onAdd={() => add("login")}
-                onHealth={() => open("health")}
-                onImport={() => open("settings")}
-              />
+              <Overview data={data} onOpen={openItem} onView={open} onAdd={add} onNewTag={newTag} />
             )}
             {view === "generator" && (
               <div className="animate-in fade-in slide-in-from-bottom-3 mx-auto max-w-lg space-y-6 p-5 duration-500 sm:p-8">
-                <h2 className="font-display text-2xl font-medium tracking-tight">Password generator</h2>
+                <h2 className="font-display text-2xl font-medium tracking-tight">{t("genTitle")}</h2>
                 <Generator autoClear={autoClear} />
               </div>
             )}
@@ -176,26 +217,28 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
               <div className="flex gap-2 p-4">
                 <div className="relative flex-1">
                   <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                  <Input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search, Ctrl+K" aria-label="Search" className="rounded-xl pl-9" />
+                  <Input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("searchHint")} aria-label={t("search")} className="rounded-xl pl-9" />
                 </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="icon" aria-label="Add item">
-                      <Plus />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => add("login")}>
-                      <KeyRound /> Login
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => add("card")}>
-                      <CreditCard /> Card
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => add("note")}>
-                      <StickyNote /> Note
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                {addHere ? (
+                  <Button size="icon" aria-label={t(addHere.label)} title={t(addHere.label)} onClick={() => add(addHere.type)}>
+                    <Plus />
+                  </Button>
+                ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" aria-label={t("addItem")}>
+                        <Plus />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="rounded-xl">
+                      {ADD.map(({ type, label, icon: Icon }) => (
+                        <DropdownMenuItem key={type} onSelect={() => add(type)}>
+                          <Icon /> {t(label)}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </div>
               <div className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:hidden">
                 {FILTERS.map(({ id, label }) => (
@@ -205,9 +248,22 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                     aria-pressed={view === id}
                     className={cn("shrink-0 rounded-full border px-3.5 py-1.5 text-sm", view === id ? "border-primary/40 bg-primary/20" : "text-muted-foreground")}
                   >
-                    {label}
+                    {t(label)}
                   </button>
                 ))}
+                {data.tags.map((tag) => (
+                  <button
+                    key={tag.id}
+                    onClick={() => open(`tag:${tag.id}`)}
+                    aria-pressed={viewTag === tag.id}
+                    className={cn("flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm", viewTag === tag.id ? "border-primary/40 bg-primary/20" : "text-muted-foreground")}
+                  >
+                    <TagDot tag={tag} className="size-2" /> {tag.name}
+                  </button>
+                ))}
+                <button onClick={newTag} aria-label={t("newTag")} className="grid size-8 shrink-0 place-items-center rounded-full border text-muted-foreground">
+                  <Plus className="size-4" />
+                </button>
               </div>
               <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 pb-4">
                 <AnimatePresence initial={false}>
@@ -226,22 +282,29 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                           <span className="block truncate font-medium">{item.title}</span>
                           <span className="text-muted-foreground block truncate text-sm">{subtitle(item)}</span>
                         </span>
-                        {item.favorite && <Star className="fill-primary text-primary size-3.5 shrink-0" aria-label="Favorite" />}
+                        <span className="flex shrink-0 items-center gap-1">
+                          {data.tags.filter((tag) => item.tags.includes(tag.id)).slice(0, 4).map((tag) => <TagDot key={tag.id} tag={tag} className="size-2" />)}
+                          {item.favorite && <Star className="ml-0.5 size-3.5 fill-primary text-primary" aria-label={t("favorite")} />}
+                        </span>
                       </button>
                     </motion.li>
                   ))}
                 </AnimatePresence>
                 {!items.length && (
-                  <li className="text-muted-foreground px-3 py-10 text-center text-sm leading-relaxed">
-                    {query ? "Nothing found" : "Nothing here yet"}
-                    {!data.items.length && (
+                  <li className="px-3 py-12 text-center text-sm leading-relaxed text-muted-foreground">
+                    {query ? t("nothingFound") : t(EMPTY[view] ?? "emptyTag")}
+                    {!query && view !== "favorite" && (
                       <div className="mt-4 flex flex-col items-center gap-2">
-                        <Button size="sm" onClick={() => add("login")}>
-                          <Plus /> Add your first login
-                        </Button>
-                        <Button size="sm" variant="link" onClick={() => open("settings")}>
-                          or import from a browser
-                        </Button>
+                        {(addHere ? [addHere] : ADD).map(({ type, label, icon: Icon }) => (
+                          <Button key={type} size="sm" variant={addHere ? "default" : "secondary"} className="rounded-xl" onClick={() => add(type)}>
+                            <Icon /> {t(label)}
+                          </Button>
+                        ))}
+                        {(view === "all" || view === "login") && (
+                          <Button size="sm" variant="link" onClick={() => open("settings")}>
+                            {t("orImport")}
+                          </Button>
+                        )}
                       </div>
                     )}
                   </li>
@@ -253,6 +316,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                 <ItemDetail
                   key={current.id}
                   item={current}
+                  tags={data.tags}
                   autoClear={autoClear}
                   onBack={() => setSelected(null)}
                   onEdit={() => setEditing({ item: current, isNew: false })}
@@ -260,7 +324,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                   onDelete={() => {
                     session.mutate((d) => ({ ...d, items: d.items.filter((i) => i.id !== current.id) }))
                     setSelected(null)
-                    toast("Item deleted", { action: { label: "Undo", onClick: () => put(current) } })
+                    toast(t("itemDeleted"), { action: { label: t("undo"), onClick: () => put(current) } })
                   }}
                 />
               ) : (
@@ -269,7 +333,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
                     <Dial progress={0} className="mx-auto mb-5 w-44 opacity-70">
                       <KeyRound className="size-6" />
                     </Dial>
-                    Select an item on the left
+                    {t("selectItem")}
                   </div>
                 </div>
               )}
@@ -287,10 +351,10 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
               key={id}
               onClick={() => open(id)}
               aria-current={active ? "page" : undefined}
-              className={cn("flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px]", active ? "text-primary" : "text-muted-foreground")}
+              className={cn("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[11px]", active ? "text-primary" : "text-muted-foreground")}
             >
               <Icon className="size-5" />
-              {label}
+              <span className="max-w-full truncate">{t(label)}</span>
             </button>
           )
         })}
@@ -299,15 +363,35 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
       {editing && (
         <ItemDialog
           {...editing}
+          tags={data.tags}
           onClose={() => setEditing(null)}
-          onSave={(item) => {
+          onSave={(item, newTags) => {
+            if (newTags.length) session.mutate((d) => ({ ...d, tags: [...d.tags, ...newTags] }))
             put(item)
-            if (editing.isNew) {
-              setView((v) => (inView(item, v) ? v : "all"))
-              setQuery("")
-            }
+            setView((v) => (TOOLS.has(v) || !inView(item, v) ? (isType(v) ? item.type : "all") : v))
+            setQuery("")
             setSelected(item.id)
             setEditing(null)
+          }}
+        />
+      )}
+      {tagEdit && (
+        <TagDialog
+          {...tagEdit}
+          onClose={() => setTagEdit(null)}
+          onSave={(tag) => {
+            session.mutate((d) => ({ ...d, tags: tagEdit.isNew ? [...d.tags, tag] : d.tags.map((x) => (x.id === tag.id ? tag : x)) }))
+            setTagEdit(null)
+          }}
+          onDelete={() => {
+            const { id } = tagEdit.tag
+            session.mutate((d) => ({
+              ...d,
+              tags: d.tags.filter((x) => x.id !== id),
+              items: d.items.map((i) => (i.tags.includes(id) ? { ...i, tags: i.tags.filter((x) => x !== id) } : i)),
+            }))
+            if (viewTag === id) open("all")
+            setTagEdit(null)
           }}
         />
       )}
@@ -316,7 +400,7 @@ export function VaultScreen({ session, state, data }: { session: VaultSession; s
 }
 
 function SaveStatus({ state }: { state: SessionState }) {
-  const text = state.problem || (state.manual && state.dirty) ? "Not saved" : state.dirty ? "Saving" : "Saved to file"
+  const text = state.problem || (state.manual && state.dirty) ? t("notSaved") : state.dirty ? t("saving") : t("savedToFile")
   return (
     <div className="text-xs" role="status">
       <div className="truncate font-mono" title={state.fileName}>
@@ -330,19 +414,14 @@ function SaveStatus({ state }: { state: SessionState }) {
   )
 }
 
-const PROBLEMS = {
-  conflict: "The vault file was changed in another window or app. Which version should be kept?",
-  permission: "The browser revoked access to the file. Your changes aren't saved yet.",
-  missing: "Vault file not found: it was moved or deleted. Your changes aren't saved yet.",
-  unknown: "Couldn't write the file. Check that the drive is connected and has free space.",
-}
+const PROBLEMS = { conflict: "probConflict", permission: "probPermission", missing: "probMissing", unknown: "probUnknown" } as const
 
 function SaveBanner({ session, state }: { session: VaultSession; state: SessionState }) {
   const run = async (fn: () => Promise<void>) => {
     try {
       await fn()
     } catch (e) {
-      if (!isAbort(e)) toast.error("Couldn't save")
+      if (!isAbort(e)) toast.error(t("errSave"))
     }
   }
   if (!state.problem && !(state.manual && state.dirty)) return null
@@ -350,30 +429,30 @@ function SaveBanner({ session, state }: { session: VaultSession; state: SessionS
     <div role="alert" className="bg-warn/10 text-warn flex flex-wrap items-center gap-3 border border-warn/20 px-4 py-3 text-sm md:rounded-2xl">
       <TriangleAlert className="size-4 shrink-0" />
       <span className="min-w-52 flex-1">
-        {state.problem ? PROBLEMS[state.problem] : "You have changes. Download the vault and replace the old file with it."}
+        {t(state.problem ? PROBLEMS[state.problem] : "probManual")}
       </span>
       {!state.problem && (
         <Button size="sm" onClick={() => run(() => session.downloadCopy())}>
-          <Download /> Download vault
+          <Download /> {t("downloadVault")}
         </Button>
       )}
       {state.problem === "conflict" && (
         <>
           <Button size="sm" variant="secondary" onClick={() => run(() => session.reloadFromDisk())}>
-            Use the file's
+            {t("useFile")}
           </Button>
           <Button size="sm" onClick={() => run(() => session.save(true))}>
-            Keep mine
+            {t("keepMine")}
           </Button>
         </>
       )}
       {state.problem && state.problem !== "conflict" && (
         <>
           <Button size="sm" variant="secondary" onClick={() => run(() => session.moveTo())}>
-            Save elsewhere
+            {t("saveElsewhere")}
           </Button>
           <Button size="sm" onClick={() => run(() => session.retry())}>
-            Retry
+            {t("retry")}
           </Button>
         </>
       )}

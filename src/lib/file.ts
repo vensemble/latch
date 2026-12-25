@@ -1,26 +1,33 @@
+import { BadFileError, MAX_FILE_SIZE, type Bytes } from "./crypto"
+import { t } from "./i18n"
+
 /** Access to the file on disk. IndexedDB only holds a handle to the file, never its contents. */
 export const canUseDisk = typeof window !== "undefined" && "showSaveFilePicker" in window
 
-const types = [{ description: "Latch vault", accept: { "application/x-latch": [".latch"] as `.${string}`[] } }]
+const types = () => [{ description: t("fileType"), accept: { "application/x-latch": [".latch"] as `.${string}`[] } }]
 
 export const pickNewFile = (suggestedName = "passwords.latch") =>
-  window.showSaveFilePicker({ id: "latch", startIn: "documents", suggestedName, types })
+  window.showSaveFilePicker({ id: "latch", startIn: "documents", suggestedName, types: types() })
 
 export const pickExistingFile = async () =>
-  (await window.showOpenFilePicker({ id: "latch", startIn: "documents", types }))[0]
+  (await window.showOpenFilePicker({ id: "latch", startIn: "documents", types: types() }))[0]
 
 export async function ensureAccess(handle: FileSystemFileHandle): Promise<boolean> {
   const mode = { mode: "readwrite" } as const
   return (await handle.queryPermission(mode)) === "granted" || (await handle.requestPermission(mode)) === "granted"
 }
 
-export const readText = async (handle: FileSystemFileHandle) => (await handle.getFile()).text()
+export async function fileBytes(file: File): Promise<Bytes> {
+  if (file.size > MAX_FILE_SIZE) throw new BadFileError(t("errNotVault"))
+  return new Uint8Array(await file.arrayBuffer())
+}
+export const readBytes = async (handle: FileSystemFileHandle) => fileBytes(await handle.getFile())
 
 /** The browser writes to a temp file and swaps it in on close(), so a crash midway can't corrupt the vault. */
-export async function writeText(handle: FileSystemFileHandle, text: string): Promise<void> {
+export async function writeBytes(handle: FileSystemFileHandle, bytes: Bytes): Promise<void> {
   const stream = await handle.createWritable()
   try {
-    await stream.write(text)
+    await stream.write(bytes)
   } catch (e) {
     await stream.abort().catch(() => {})
     throw e
@@ -28,8 +35,8 @@ export async function writeText(handle: FileSystemFileHandle, text: string): Pro
   await stream.close()
 }
 
-export function downloadText(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/octet-stream" }))
+export function downloadBytes(name: string, bytes: Bytes) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }))
   const a = document.createElement("a")
   a.href = url
   a.download = name

@@ -1,7 +1,14 @@
 import { useEffect } from "react"
 
 /** Locks after inactivity. Compares wall-clock time so it also works after the laptop sleeps. */
-export function useAutoLock(minutes: number, lock: () => void) {
+export function useAutoLock(minutes: number, lockOnHide: boolean, lock: () => void) {
+  useEffect(() => {
+    if (!lockOnHide) return
+    const onHide = () => document.hidden && lock()
+    document.addEventListener("visibilitychange", onHide)
+    return () => document.removeEventListener("visibilitychange", onHide)
+  }, [lockOnHide, lock])
+
   useEffect(() => {
     if (!minutes) return
     let last = Date.now()

@@ -2,18 +2,19 @@ import { ChevronRight, ShieldCheck } from "lucide-react"
 import { Dial } from "@/components/dial"
 import { ItemIcon } from "@/components/item-icon"
 import SpotlightCard from "@/components/SpotlightCard"
+import { t } from "@/lib/i18n"
 import { audit } from "@/lib/password"
 import { subtitle, type Item } from "@/lib/vault"
 
 export function Health({ items, onOpen }: { items: Item[]; onOpen: (id: string) => void }) {
   const report = audit(items)
   const groups = [
-    { title: "Weak", hint: "Easy to guess", list: report.weak },
-    { title: "Reused", hint: "A leak on one site opens the others too", list: report.reused },
-    { title: "Older than a year", hint: "Worth updating on important sites", list: report.old },
+    { title: t("weak"), hint: t("weakHint"), list: report.weak },
+    { title: t("reused"), hint: t("reusedHint"), list: report.reused },
+    { title: t("old"), hint: t("oldHint"), list: report.old },
   ].filter((g) => g.list.length)
   if (!report.total)
-    return <p className="text-muted-foreground p-8">Add logins with passwords and their health check will appear here.</p>
+    return <p className="text-muted-foreground p-8">{t("healthEmpty")}</p>
   return (
     <div className="animate-in fade-in slide-in-from-bottom-3 mx-auto max-w-3xl space-y-8 p-5 duration-500 sm:p-8">
       <div className="flex flex-wrap items-center gap-6">
@@ -21,15 +22,15 @@ export function Health({ items, onOpen }: { items: Item[]; onOpen: (id: string) 
           <span className="font-display text-xl font-medium">{report.score}</span>
         </Dial>
         <div className="min-w-56 flex-1">
-          <h2 className="font-display text-2xl font-medium tracking-tight">Password health</h2>
+          <h2 className="font-display text-2xl font-medium tracking-tight">{t("healthTitle")}</h2>
           <p className="text-muted-foreground mt-1 leading-relaxed">
-            {report.score}% of passwords are strong and unique. The check runs on your computer.
+            {t("healthText", { n: report.score })}
           </p>
         </div>
       </div>
       {!groups.length && (
         <p className="text-good flex items-center gap-2">
-          <ShieldCheck className="size-5" /> No problems found
+          <ShieldCheck className="size-5" /> {t("healthNone")}
         </p>
       )}
       {groups.map((g) => (

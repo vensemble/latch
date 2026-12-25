@@ -1,10 +1,12 @@
 import { BadFileError } from "./crypto"
+import { t } from "./i18n"
 
 interface Base {
   id: string
   title: string
   notes: string
   favorite: boolean
+  tags: string[]
   createdAt: number
   updatedAt: number
 }
@@ -28,34 +30,117 @@ export interface NoteItem extends Base {
 export type Item = LoginItem | CardItem | NoteItem
 export type ItemType = Item["type"]
 
+export const TAG_COLORS = ["#ff9468", "#f0709a", "#b18cf5", "#7aa2ff", "#58c7d8", "#6fd3a0", "#e6c65a", "#b9b2bd"]
+export interface Tag {
+  id: string
+  name: string
+  color: number
+}
+
 export interface Settings {
   autoLockMinutes: number
   clearClipboard: boolean
+  lockOnHide: boolean
 }
 export interface VaultData {
   version: 1
   items: Item[]
+  tags: Tag[]
   settings: Settings
 }
 
 export const emptyVault = (): VaultData => ({
   version: 1,
   items: [],
-  settings: { autoLockMinutes: 5, clearClipboard: true },
+  tags: [],
+  settings: { autoLockMinutes: 5, clearClipboard: true, lockOnHide: false },
 })
 
-export function newItem(type: ItemType): Item {
+export function newItem(type: ItemType, tags: string[] = []): Item {
   const now = Date.now()
-  const base = { id: crypto.randomUUID(), title: "", notes: "", favorite: false, createdAt: now, updatedAt: now }
+  const base = { id: crypto.randomUUID(), title: "", notes: "", favorite: false, tags, createdAt: now, updatedAt: now }
   if (type === "login") return { ...base, type, username: "", password: "", url: "", passwordChangedAt: now }
   if (type === "card") return { ...base, type, holder: "", number: "", expiry: "", cvv: "" }
   return { ...base, type }
 }
 
+type Raw = Record<string, unknown>
+const isObject = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v)
+
+/**
+ * Rebuilds the vault field by field, so only known fields of the right type get into the app.
+ * Anything it does not understand is an error: dropping it silently would lose data on the next save.
+ */
 export function parseVault(value: unknown): VaultData {
-  const v = value as VaultData
-  if (v?.version !== 1 || !Array.isArray(v.items)) throw new BadFileError("Unknown vault data format")
-  return { ...v, settings: { ...emptyVault().settings, ...v.settings } }
+  const bad = () => new BadFileError(t("errFormat"))
+  if (!isObject(value) || value.version !== 1 || !Array.isArray(value.items)) throw bad()
+  const text = (v: unknown) => {
+    if (v === undefined) return ""
+    if (typeof v !== "string") throw bad()
+    return v
+  }
+  const time = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Date.now())
+  const seen = new Set<string>()
+  const id = (v: unknown) => {
+    const s = text(v)
+    if (!s || seen.has(s)) throw bad()
+    seen.add(s)
+    return s
+  }
+
+  const tags = (Array.isArray(value.tags) ? value.tags : []).map((raw: unknown): Tag => {
+    if (!isObject(raw)) throw bad()
+    const color = raw.color as number
+    return { id: id(raw.id), name: text(raw.name), color: Number.isInteger(color) && TAG_COLORS[color] ? color : 0 }
+  })
+  const known = new Set(tags.map((tag) => tag.id))
+
+  const items = value.items.map((raw: unknown): Item => {
+    if (!isObject(raw)) throw bad()
+    const base: Base = {
+      id: id(raw.id),
+      title: text(raw.title),
+      notes: text(raw.notes),
+      favorite: raw.favorite === true,
+      tags: Array.isArray(raw.tags) ? [...new Set(raw.tags as string[])].filter((x) => known.has(x)) : [],
+      createdAt: time(raw.createdAt),
+      updatedAt: time(raw.updatedAt),
+    }
+    if (raw.type === "login")
+      return {
+        ...base,
+        type: "login",
+        username: text(raw.username),
+        password: text(raw.password),
+        url: text(raw.url),
+        passwordChangedAt: time(raw.passwordChangedAt),
+      }
+    if (raw.type === "card")
+      return {
+        ...base,
+        type: "card",
+        holder: text(raw.holder),
+        number: text(raw.number),
+        expiry: text(raw.expiry),
+        cvv: text(raw.cvv),
+      }
+    if (raw.type === "note") return { ...base, type: "note" }
+    throw bad()
+  })
+
+  const s = isObject(value.settings) ? value.settings : {}
+  const defaults = emptyVault().settings
+  const minutes = s.autoLockMinutes
+  return {
+    version: 1,
+    items,
+    tags,
+    settings: {
+      autoLockMinutes: typeof minutes === "number" && minutes >= 0 && minutes <= 1440 ? minutes : defaults.autoLockMinutes,
+      clearClipboard: s.clearClipboard !== false,
+      lockOnHide: s.lockOnHide === true,
+    },
+  }
 }
 
 /** Only returns http(s) links: javascript: and other schemes are never opened. */
@@ -71,15 +156,15 @@ export function safeUrl(raw: string): URL | null {
 }
 
 export function subtitle(item: Item): string {
-  if (item.type === "login") return item.username || safeUrl(item.url)?.hostname || "No username"
-  if (item.type === "card") return item.number ? `•••• ${item.number.replace(/\D/g, "").slice(-4)}` : "Card"
-  return "Note"
+  if (item.type === "login") return item.username || safeUrl(item.url)?.hostname || t("noUsername")
+  if (item.type === "card") return item.number ? `•••• ${item.number.replace(/\D/g, "").slice(-4)}` : t("card")
+  return item.notes.split("\n")[0].slice(0, 80) || t("note")
 }
 
-export function matches(item: Item, query: string): boolean {
+export function matches(item: Item, query: string, tags: Tag[]): boolean {
   const q = query.trim().toLowerCase()
   if (!q) return true
-  const fields = [item.title, item.notes]
+  const fields = [item.title, item.notes, ...tags.filter((tag) => item.tags.includes(tag.id)).map((tag) => tag.name)]
   if (item.type === "login") fields.push(item.username, item.url)
   if (item.type === "card") fields.push(item.holder)
   return fields.some((f) => f.toLowerCase().includes(q))

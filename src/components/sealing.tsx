@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import { CheckList } from "@/components/check-list"
 import { Dial } from "@/components/dial"
 import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
 import { canUseDisk } from "@/lib/file"
 import type { CreateStep } from "@/lib/session"
 
@@ -19,15 +20,15 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
   const at = ORDER.indexOf(step)
   const done = step === "done"
   const steps: [CreateStep, string][] = [
-    ["key", "Turning your password into a key"],
-    ["encrypt", "Encrypting the vault"],
-    ["write", canUseDisk ? `Writing ${fileName} to your disk` : `Downloading ${fileName}`],
-    ["verify", canUseDisk ? "Reading it back to be sure it opens" : "Making sure it opens"],
+    ["key", t("stepKey")],
+    ["encrypt", t("stepEncrypt")],
+    ["write", t(canUseDisk ? "stepWrite" : "stepDownload", { file: fileName })],
+    ["verify", t(canUseDisk ? "stepVerify" : "stepVerifyManual")],
   ]
   const facts: [LucideIcon, string, string][] = [
-    [CloudOff, "It is never sent anywhere", "There is no server, and your browser blocks this page from sending data."],
-    [HardDrive, "It is stored only on your computer", `Everything is in ${fileName}, in the folder you chose. Latch keeps no other copy.`],
-    [KeyRound, "Nobody opens it without your password", "The file is unreadable without it. Latch can't open it, reset it or change it."],
+    [CloudOff, t("factSent"), t("factSentText")],
+    [HardDrive, t("factStored"), t("factStoredText", { file: fileName })],
+    [KeyRound, t("factKey"), t("factKeyText")],
   ]
   return (
     <motion.div
@@ -45,7 +46,7 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
           </Dial>
         </motion.div>
         <h1 id="sealing-title" role="status" className="mt-7 text-center font-display text-2xl leading-tight font-medium tracking-tight">
-          {done ? "This vault is yours alone" : "Sealing your vault"}
+          {done ? t("sealed") : t("sealing")}
         </h1>
         {!done ? (
           <CheckList
@@ -75,7 +76,7 @@ function Sealing({ step, fileName, onOpen }: SealingState & { onOpen: () => void
             </ul>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3 }} className="mt-7 w-full">
               <Button autoFocus size="lg" className="h-12 w-full" onClick={onOpen}>
-                Open my vault
+                {t("openMyVault")}
               </Button>
             </motion.div>
           </>

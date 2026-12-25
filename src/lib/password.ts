@@ -1,3 +1,4 @@
+import { t, type Key } from "./i18n"
 import type { Item, LoginItem } from "./vault"
 
 export interface GeneratorOptions {
@@ -41,7 +42,7 @@ export function generatePassword(o: GeneratorOptions): string {
 const COMMON =
   /password|passw0rd|\u0439\u0446\u0443\u043a\u0435\u043d|\u043f\u0430\u0440\u043e\u043b\u044c|qwerty|qwertz|asdfgh|zxcvbn|parol|admin|letmein|welcome|iloveyou|monkey|dragon|master|login|1q2w3e|abc123|123123|111111/gi
 
-export const STRENGTH_LABELS = ["Very weak", "Weak", "Fair", "Good", "Excellent"]
+export const STRENGTH_LABELS: Key[] = ["strength0", "strength1", "strength2", "strength3", "strength4"]
 
 /** Rough estimate: alphabet entropy with penalties for repeats, sequences and common words. */
 export function strength(password: string): { bits: number; score: number } {
@@ -64,10 +65,10 @@ export function strength(password: string): { bits: number; score: number } {
   return { bits, score: bits < 40 ? 0 : bits < 55 ? 1 : bits < 70 ? 2 : bits < 90 ? 3 : 4 }
 }
 
-export const MASTER_MIN_LENGTH = 10
+export const MASTER_MIN_LENGTH = 12
 export function masterProblem(pw: string): string | null {
-  if (pw.length < MASTER_MIN_LENGTH) return `Use at least ${MASTER_MIN_LENGTH} characters`
-  if (strength(pw).score < 2) return "This password is too predictable. Add words or symbols"
+  if (pw.length < MASTER_MIN_LENGTH) return t("errShort", { count: MASTER_MIN_LENGTH })
+  if (strength(pw).score < 2) return t("errPredictable")
   return null
 }
 

@@ -1,14 +1,26 @@
 import { Download, FolderInput, LockKeyhole, Upload } from "lucide-react"
-import { useRef } from "react"
+import { useRef, type ReactNode } from "react"
 import { toast } from "sonner"
+import { LangSwitch } from "@/components/lang-switch"
+import { findTag, makeTag } from "@/components/tags"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { importCsv } from "@/lib/csv"
 import { canUseDisk, isAbort } from "@/lib/file"
+import { t } from "@/lib/i18n"
 import type { SessionState, VaultSession } from "@/lib/session"
 import type { Settings as Prefs, VaultData } from "@/lib/vault"
+
+const MAX_CSV = 20 * 1024 * 1024
+
+const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="panel space-y-4 rounded-3xl p-5 sm:p-6">
+    <h3 className="font-medium">{title}</h3>
+    {children}
+  </section>
+)
 
 export function Settings({ session, state, data }: { session: VaultSession; state: SessionState; data: VaultData }) {
   const file = useRef<HTMLInputElement>(null)
@@ -18,45 +30,67 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
   const move = async () => {
     try {
       await session.moveTo()
-      toast.success("Vault saved to the new location", { description: "The old file is still there; you can delete it yourself" })
+      toast.success(t("moved"), { description: t("movedText") })
     } catch (e) {
-      if (!isAbort(e)) toast.error("Couldn't write the file to that folder")
+      if (!isAbort(e)) toast.error(t("errMove"))
     }
   }
   const load = async (f: File) => {
     try {
-      const { items, skipped } = importCsv(await f.text())
-      session.mutate((d) => ({ ...d, items: [...d.items, ...items] }))
-      toast.success(`Items added: ${items.length}${skipped ? `, skipped: ${skipped}` : ""}`, {
-        description: "Delete the CSV file: the passwords in it are not encrypted",
+      if (f.size > MAX_CSV) throw new Error(t("errCsvBig"))
+      const { items, skipped, folders } = importCsv(await f.text())
+      session.mutate((d) => {
+        const tags = [...d.tags]
+        const tagged = items.map((item) => {
+          const folder = folders.get(item.id)
+          if (!folder) return item
+          let tag = findTag(folder.slice(0, 40), tags)
+          if (!tag) tags.push((tag = makeTag(folder, tags)))
+          return { ...item, tags: [tag.id] }
+        })
+        return { ...d, tags, items: [...d.items, ...tagged] }
+      })
+      toast.success(t(skipped ? "importedSkipped" : "imported", { n: items.length, skipped }), {
+        description: t("importedText"),
         duration: 12_000,
       })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't read the file")
+      toast.error(e instanceof Error ? e.message : t("errRead"))
     }
   }
+  const toggle = (id: string, label: string, key: "clearClipboard" | "lockOnHide") => (
+    <div className="flex items-center justify-between gap-4">
+      <Label htmlFor={id} className="leading-snug font-normal">
+        {label}
+      </Label>
+      <Switch id={id} checked={prefs[key]} onCheckedChange={(v) => setPrefs({ [key]: v })} />
+    </div>
+  )
 
   return (
-    <div className="animate-in fade-in mx-auto max-w-2xl slide-in-from-bottom-3 space-y-4 p-5 duration-500 sm:p-8">
-      <h2 className="font-display pb-2 text-2xl font-medium tracking-tight">Settings</h2>
+    <div className="mx-auto max-w-2xl animate-in space-y-4 p-5 duration-500 fade-in slide-in-from-bottom-3 sm:p-8">
+      <div className="flex items-center justify-between pb-2">
+        <h2 className="font-display text-2xl font-medium tracking-tight">{t("settings")}</h2>
+        <LangSwitch />
+      </div>
 
-      <section className="panel space-y-4 rounded-2xl p-5">
-        <h3 className="font-medium">Vault file</h3>
-        <p className="text-muted-foreground text-sm leading-relaxed">
-          Currently open: <span className="text-foreground font-mono">{state.fileName}</span>. Keep a copy on a USB stick or
-          another drive in case something happens to this file.
+      <Panel title={t("vaultFile")}>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          <span className="font-mono text-foreground">{state.fileName}</span>
+          <br />
+          {t("vaultFileText")}
         </p>
         <div className="flex flex-wrap gap-2">
           {canUseDisk && (
             <Button variant="secondary" onClick={move}>
-              <FolderInput /> Store somewhere else
+              <FolderInput /> {t("moveVault")}
             </Button>
           )}
           <Button variant="secondary" onClick={() => session.downloadCopy()}>
-            <Download /> Download encrypted copy
+            <Download /> {t("downloadCopy")}
           </Button>
           <Button variant="secondary" onClick={() => file.current?.click()}>
-            <Upload /> Import CSV
+            <Upload /> {t("importCsv")}
           </Button>
           <input
             ref={file}
@@ -71,49 +105,41 @@ export function Settings({ session, state, data }: { session: VaultSession; stat
             }}
           />
         </div>
-        <p className="text-muted-foreground text-xs">Supports exports from Chrome, Edge, Firefox, NordPass and Bitwarden.</p>
-      </section>
+        <p className="text-xs text-muted-foreground">{t("importHint")}</p>
+      </Panel>
 
-      <section className="panel space-y-4 rounded-2xl p-5">
-        <h3 className="font-medium">Security</h3>
+      <Panel title={t("security")}>
         <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="autolock" className="font-normal">
-            Lock the vault after inactivity
+          <Label htmlFor="autolock" className="leading-snug font-normal">
+            {t("autoLock")}
           </Label>
           <Select value={String(prefs.autoLockMinutes)} onValueChange={(v) => setPrefs({ autoLockMinutes: Number(v) })}>
-            <SelectTrigger id="autolock" className="w-36">
+            <SelectTrigger id="autolock" className="w-32 shrink-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {[1, 5, 15, 30, 60].map((m) => (
                 <SelectItem key={m} value={String(m)}>
-                  {m} min
+                  {t("minutes", { n: m })}
                 </SelectItem>
               ))}
-              <SelectItem value="0">Never</SelectItem>
+              <SelectItem value="0">{t("never")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="clip" className="font-normal">
-            Clear the clipboard after 30 seconds
-          </Label>
-          <Switch id="clip" checked={prefs.clearClipboard} onCheckedChange={(v) => setPrefs({ clearClipboard: v })} />
-        </div>
-      </section>
+        {toggle("hide", t("lockOnHide"), "lockOnHide")}
+        {toggle("clip", t("clearClipboard"), "clearClipboard")}
+      </Panel>
 
-      <section className="panel flex gap-4 rounded-2xl p-5">
+      <section className="panel flex gap-4 rounded-3xl p-5 sm:p-6">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary">
           <LockKeyhole className="size-5" />
         </span>
         <div>
-          <h3 className="font-medium">Master password</h3>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            It was set when you created this vault and is permanent. Latch has no way to change, reset or recover it.
-          </p>
+          <h3 className="font-medium">{t("masterPassword")}</h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("masterText")}</p>
         </div>
       </section>
     </div>
   )
 }
-

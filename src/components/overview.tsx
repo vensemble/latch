@@ -1,104 +1,159 @@
 import { Check, ChevronRight, Copy, CreditCard, KeyRound, Plus, RefreshCw, ShieldCheck, StickyNote, X, type LucideIcon } from "lucide-react"
-import { useState } from "react"
+import { motion } from "motion/react"
+import { useState, type ReactNode } from "react"
+import { CardArt } from "@/components/card-art"
 import { Dial } from "@/components/dial"
 import { ItemIcon } from "@/components/item-icon"
 import SpotlightCard from "@/components/SpotlightCard"
+import { TagDot } from "@/components/tags"
 import { Button } from "@/components/ui/button"
 import { NumberTicker } from "@/components/ui/number-ticker"
 import { CHECKS, lastResults, runChecks } from "@/lib/checks"
 import { copy } from "@/lib/clipboard"
+import { t, type Key } from "@/lib/i18n"
 import { audit } from "@/lib/password"
 import { cn } from "@/lib/utils"
-import { subtitle, type Item, type ItemType } from "@/lib/vault"
+import { subtitle, type CardItem, type ItemType, type VaultData } from "@/lib/vault"
 
-const TILES: { type: ItemType; label: string; icon: LucideIcon; color: string }[] = [
-  { type: "login", label: "Logins", icon: KeyRound, color: "#ff9468" },
-  { type: "card", label: "Cards", icon: CreditCard, color: "#ee7fa6" },
-  { type: "note", label: "Notes", icon: StickyNote, color: "#a99bf5" },
+const TILES: { type: ItemType; label: Key; add: Key; icon: LucideIcon; color: string }[] = [
+  { type: "login", label: "logins", add: "addLogin", icon: KeyRound, color: "#ff9468" },
+  { type: "card", label: "cards", add: "addCard", icon: CreditCard, color: "#f0709a" },
+  { type: "note", label: "notes", add: "addNote", icon: StickyNote, color: "#a99bf5" },
 ]
-const surface = { "--spotlight-card-surface": "#ffffff08" } as React.CSSProperties
 
-export function Overview({ items, autoClear, onOpen, onType, onAdd, onHealth, onImport }: {
-  items: Item[]
-  autoClear: boolean
+const Rise = ({ i, className, children }: { i: number; className?: string; children: ReactNode }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 22 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ delay: i * 0.06, type: "spring", stiffness: 140, damping: 20 }}
+    className={className}
+  >
+    {children}
+  </motion.div>
+)
+
+export function Overview({ data, onOpen, onView, onAdd, onNewTag }: {
+  data: VaultData
   onOpen: (id: string) => void
-  onType: (type: ItemType) => void
-  onAdd: () => void
-  onHealth: () => void
-  onImport: () => void
+  onView: (view: ItemType | "health" | "settings" | `tag:${string}`) => void
+  onAdd: (type: ItemType) => void
+  onNewTag: () => void
 }) {
+  const { items, tags } = data
+  const autoClear = data.settings.clearClipboard
   const report = audit(items)
-  const problems = [...new Set([...report.weak, ...report.reused])].length
+  const problems = new Set([...report.weak, ...report.reused]).size
   const recent = [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
+  const cards = items.filter((i): i is CardItem => i.type === "card").sort((a, b) => Number(b.favorite) - Number(a.favorite)).slice(0, 3)
 
   return (
-    <div className="mx-auto max-w-5xl animate-in space-y-4 p-4 duration-500 fade-in slide-in-from-bottom-3 sm:p-6">
-      <section className="flex flex-col items-center gap-6 px-2 py-4 sm:flex-row sm:gap-9 sm:py-6">
-        <Dial progress={report.total ? Math.round(report.score / 20) : 0} className="w-44 shrink-0 sm:w-52">
-          <span className="font-display text-2xl font-medium">
-            {report.total ? <NumberTicker value={report.score} className="text-foreground dark:text-foreground" /> : <KeyRound className="size-7 text-muted-foreground" />}
-          </span>
-        </Dial>
-        <div className="flex-1 text-center sm:text-left">
-          <h1 className="font-display text-2xl leading-tight font-medium tracking-tight sm:text-3xl">
-            {!report.total ? "Your vault is ready" : problems ? "A few passwords need work" : "Your passwords look good"}
-          </h1>
-          <p className="mt-3 max-w-md leading-relaxed text-muted-foreground">
-            {!report.total
-              ? "Add your first login, or bring in the passwords saved in your browser."
-              : problems
-                ? `${report.score}% are strong and unique. ${problems} ${problems === 1 ? "is" : "are"} weak or used more than once.`
-                : "All of them are strong, and none is used twice."}
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
-            <Button onClick={onAdd}>
-              <Plus /> Add a login
-            </Button>
-            {problems > 0 && (
-              <Button variant="secondary" onClick={onHealth}>
-                See what to fix
+    <div className="mx-auto grid max-w-6xl grid-cols-6 gap-3 p-3 sm:gap-4 sm:p-5">
+      <Rise i={0} className="col-span-6 xl:col-span-4">
+        <section className="panel relative flex h-full flex-col items-center gap-6 overflow-hidden rounded-3xl p-6 sm:flex-row sm:gap-8 sm:p-8">
+          <div aria-hidden="true" className="absolute -top-1/2 -left-1/4 h-[150%] w-2/3 rounded-full bg-primary/15 blur-3xl" />
+          <Dial tilt progress={report.total ? Math.round(report.score / 20) : 0} className="w-44 shrink-0 sm:w-52">
+            <span className="font-display text-2xl font-medium">
+              {report.total ? <NumberTicker value={report.score} className="text-foreground dark:text-foreground" /> : <KeyRound className="size-7 text-muted-foreground" />}
+            </span>
+          </Dial>
+          <div className="relative flex-1 text-center sm:text-left">
+            <h1 className="font-display text-2xl leading-tight font-medium tracking-tight text-balance sm:text-[1.7rem]">
+              {t(!report.total ? "readyTitle" : problems ? "weakTitle" : "goodTitle")}
+            </h1>
+            <p className="mt-3 leading-relaxed text-pretty text-foreground/70">
+              {!report.total ? t("readyText") : problems ? t("problemsText", { n: report.score, count: problems }) : t("goodText")}
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2 sm:justify-start">
+              <Button className="rounded-xl" onClick={() => onAdd("login")}>
+                <Plus /> {t("addLogin")}
               </Button>
-            )}
-            {!items.length && (
-              <Button variant="secondary" onClick={onImport}>
-                Import from a browser
-              </Button>
-            )}
+              {problems > 0 && (
+                <Button variant="secondary" className="rounded-xl" onClick={() => onView("health")}>
+                  {t("seeProblems")}
+                </Button>
+              )}
+              {!items.length && (
+                <Button variant="secondary" className="rounded-xl" onClick={() => onView("settings")}>
+                  {t("importBrowser")}
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </Rise>
 
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        {TILES.map(({ type, label, icon: Icon, color }) => (
-          <button key={type} onClick={() => onType(type)} className="rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <SpotlightCard className="h-full !rounded-2xl !p-4 sm:!p-5" spotlightColor={color} intensity={0.22} style={surface}>
-              <Icon className="size-5" style={{ color }} />
-              <div className="mt-4 font-display text-2xl font-medium sm:text-3xl">
-                <NumberTicker value={items.filter((i) => i.type === type).length} className="text-foreground dark:text-foreground" />
-              </div>
-              <div className="text-sm text-muted-foreground">{label}</div>
-            </SpotlightCard>
-          </button>
-        ))}
-      </div>
+      <Rise i={1} className="col-span-6 xl:col-span-2">
+        <section className="panel flex h-full min-h-64 flex-col overflow-hidden rounded-3xl p-5">
+          <div className="flex items-center">
+            <h2 className="flex-1 font-medium">{t("wallet")}</h2>
+            <Button size="icon-sm" variant="ghost" aria-label={t("addCard")} onClick={() => onAdd("card")}>
+              <Plus />
+            </Button>
+          </div>
+          {cards.length ? (
+            <div className="relative mx-auto mt-3 w-full max-w-72 flex-1" style={{ minHeight: 184 + (cards.length - 1) * 44 }}>
+              {cards.map((card, i) => (
+                <button
+                  key={card.id}
+                  onClick={() => onOpen(card.id)}
+                  aria-label={card.title}
+                  className="absolute inset-x-0 rounded-3xl transition-transform duration-300 outline-none hover:-translate-y-2 focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ top: i * 44, zIndex: i }}
+                >
+                  <CardArt card={card} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button onClick={() => onAdd("card")} className="mt-3 grid flex-1 place-items-center rounded-2xl border border-dashed p-6 text-center text-sm leading-relaxed text-muted-foreground transition-colors outline-none hover:border-primary/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+              <span>
+                <CreditCard className="mx-auto mb-3 size-7 text-rose" />
+                {t("walletEmpty")}
+              </span>
+            </button>
+          )}
+        </section>
+      </Rise>
 
-      <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <section className="panel rounded-2xl p-3">
-          <h2 className="px-2 pt-2 pb-3 font-medium">Recently changed</h2>
-          {!recent.length && <p className="px-2 pb-4 text-sm text-muted-foreground">Nothing here yet</p>}
+      {TILES.map(({ type, label, add, icon: Icon, color }, i) => (
+        <Rise key={type} i={i + 2} className="col-span-2">
+          <SpotlightCard className="h-full !rounded-3xl !p-0" spotlightColor={color} intensity={0.25} style={{ "--spotlight-card-surface": `${color}14` } as React.CSSProperties}>
+            <button onClick={() => onView(type)} className="w-full rounded-3xl p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5">
+              <span className="grid size-10 place-items-center rounded-xl" style={{ background: `${color}2e`, color }}>
+                <Icon className="size-5" />
+              </span>
+              <span className="mt-4 block font-display text-2xl font-medium sm:text-3xl">
+                <NumberTicker value={items.filter((item) => item.type === type).length} className="text-foreground dark:text-foreground" />
+              </span>
+              <span className="block truncate text-sm text-foreground/70">{t(label)}</span>
+            </button>
+            <Button size="icon-sm" variant="ghost" className="absolute top-3 right-3 hidden sm:inline-flex" aria-label={t(add)} onClick={() => onAdd(type)}>
+              <Plus />
+            </Button>
+          </SpotlightCard>
+        </Rise>
+      ))}
+
+      <Rise i={5} className="col-span-6 lg:col-span-4">
+        <section className="panel h-full rounded-3xl p-3">
+          <h2 className="px-2 pt-2 pb-3 font-medium">{t("recent")}</h2>
+          {!recent.length && <p className="px-2 pb-4 text-sm text-muted-foreground">{t("emptyAll")}</p>}
           <ul>
             {recent.map((item) => (
-              <li key={item.id} className="flex items-center rounded-xl transition-colors hover:bg-accent/60">
-                <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <li key={item.id} className="flex items-center rounded-2xl transition-colors hover:bg-accent/60">
+                <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <ItemIcon item={item} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{item.title}</span>
                     <span className="block truncate text-sm text-muted-foreground">{subtitle(item)}</span>
                   </span>
-                  {item.type !== "login" && <ChevronRight className="mr-2 size-4 text-muted-foreground" />}
+                  <span className="flex gap-1 pr-1">
+                    {tags.filter((tag) => item.tags.includes(tag.id)).slice(0, 4).map((tag) => <TagDot key={tag.id} tag={tag} />)}
+                  </span>
+                  {item.type !== "login" && <ChevronRight className="mr-3 size-4 text-muted-foreground" />}
                 </button>
                 {item.type === "login" && item.password && (
-                  <Button size="icon" variant="ghost" className="mr-1" aria-label={`Copy password for ${item.title}`} onClick={() => copy(item.password, "Password", autoClear)}>
+                  <Button size="icon" variant="ghost" className="mr-1" aria-label={t("copyPasswordFor", { title: item.title })} onClick={() => copy(item.password, t("password"), autoClear)}>
                     <Copy />
                   </Button>
                 )}
@@ -106,8 +161,32 @@ export function Overview({ items, autoClear, onOpen, onType, onAdd, onHealth, on
             ))}
           </ul>
         </section>
+      </Rise>
+
+      <Rise i={6} className="col-span-6 flex flex-col gap-3 sm:gap-4 lg:col-span-2">
+        <section className="panel rounded-3xl p-5">
+          <div className="flex items-center">
+            <h2 className="flex-1 font-medium">{t("tags")}</h2>
+            <Button size="icon-sm" variant="ghost" aria-label={t("newTag")} onClick={onNewTag}>
+              <Plus />
+            </Button>
+          </div>
+          {tags.length ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {tags.map((tag) => (
+                <button key={tag.id} onClick={() => onView(`tag:${tag.id}`)} className="flex max-w-full items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+                  <TagDot tag={tag} />
+                  <span className="truncate">{tag.name}</span>
+                  <span className="font-mono text-xs text-muted-foreground">{items.filter((i) => i.tags.includes(tag.id)).length}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{t("tagsEmpty")}</p>
+          )}
+        </section>
         <Privacy />
-      </div>
+      </Rise>
     </div>
   )
 }
@@ -122,27 +201,28 @@ function Privacy() {
     setRunning(false)
   }
   return (
-    <section className="panel flex flex-col rounded-2xl p-5">
+    <section className="panel flex flex-1 flex-col rounded-3xl p-5">
       <h2 className="flex items-center gap-2 font-medium">
-        <ShieldCheck className="size-5 text-good" /> Only on this computer
+        <ShieldCheck className="size-5 text-good" />
+        <span className="flex-1">{t("privacyTitle")}</span>
+        <Button variant="ghost" size="icon-sm" aria-label={t("checkAgain")} title={t("checkAgain")} disabled={running} onClick={again}>
+          <RefreshCw className={cn(running && "animate-spin")} />
+        </Button>
       </h2>
-      <ul className="mt-4 flex-1 space-y-2.5 text-sm">
+      <ul className="mt-3 space-y-2.5 text-sm">
         {CHECKS.map(({ id, label }) => (
-          <li key={id} className="flex items-center gap-2.5">
+          <li key={id} className="flex items-start gap-2.5">
             {results[id] ? (
-              <Check className="size-4 shrink-0 text-good" />
+              <Check className="mt-0.5 size-4 shrink-0 text-good" />
             ) : results[id] === false ? (
-              <X className="size-4 shrink-0 text-[#ff8b9a]" />
+              <X className="mt-0.5 size-4 shrink-0 text-[#ff8b9a]" />
             ) : (
-              <span className="mx-1 size-2 shrink-0 animate-pulse rounded-full bg-muted-foreground" />
+              <span className="mx-1 mt-1.5 size-2 shrink-0 animate-pulse rounded-full bg-muted-foreground" />
             )}
-            {label}
+            {t(label)}
           </li>
         ))}
       </ul>
-      <Button variant="secondary" size="sm" className="mt-5 self-start" disabled={running} onClick={again}>
-        <RefreshCw className={cn(running && "animate-spin")} /> Check again
-      </Button>
     </section>
   )
 }
